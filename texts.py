@@ -92,13 +92,13 @@ def auto_verify_line(order: dict) -> str:
 
 def welcome_text() -> str:
     return (
-        "▪️" + mb("CERTIFIED SHOP") + "▪️\n"
-        "!!" + mb("NEW COLLECTION") + "!!\n"
-        "▪️" + mb("EVERY CATEGORY INCLUDES") + " 8 BOOKS!!!\n"
-        "💥" + mb("BUY FULL PACKAGE AND GET 100+ DAILY NEW UPLOADED") + " BOOKS.\n"
-        + mb("ONE TIME PAYMENT PERMANENT ACCESS") + "\n"
-        + mb("NO EXTRA CHARGE NO EXPIRED LINKS") + "\n"
-        "*" + mb("DAILY NEW") + " STUDY BOOKS " + mb("UPLOADED") + "✅\n"
+        "▪️" + mb("CERTIFIED SHOP") + "▪️\n\n"
+        "!!" + mb("NEW COLLECTION ") + "!!\n\n"
+        "▪️" + mb("EVERY CATEGORY INCLUDES 8 GROUPS!!!")+\n\n"
+        "💥" + mb("BUY FULL PACKAGE AND GET 100+ DAILY NEW UPLOADED GROUPS.") + "\n\n"
+        + mb("ONE TIME PAYMENT PERMANENT ACCESS") + "\n\n"
+        + mb("NO EXTRA CHARGE NO EXPIRED LINKS") + "\n\n"
+        "*" + mb("DAILY NEW VIDEOS UPLOADED") + "✅\n\n"
         + mb("SUPPORT") + f" : {esc(SUPPORT_USERNAME)} Send /Help For more help."
     )
 
@@ -124,7 +124,7 @@ def payment_caption(order: dict, product: dict, upi_id: str) -> str:
         f"🏦 {mono('UPI ID')}: <code>{esc(upi_id)}</code>\n"
         "\n"
         f"📌 {mono('AFTER COMPLETE PAYMENT')} → {mono('TAP')} “{mono('I HAVE PAID')}” → "
-        f"{mono('SEND YOUR')} Utr id/ transaction id {mono('THEN SEND PAYMENT SCREENSHOT')} ✅\n"
+        f"{mono('SEND YOUR')} UTR ID/ transaction id {mono('THEN SEND PAYMENT SCREENSHOT')} ✅\n"
         "\n"
         f"{mono('YOUR ORDER WILL BE DELIVERED INSTANTLY')}\n"
         f"🎁 {mono('LIFETIME ACCESS')}\n"
@@ -187,7 +187,7 @@ def ask_screenshot(auto_ok: bool, note: str = "") -> str:
             "Auto Verify: No ❌\n"
             "\n"
             f"{esc(note) + chr(10) if note else ''}"
-            "Your payment will be checked <b>manually by the owner</b>.\n"
+            "Don't Worry, Your payment will be checked <b>manually by the owner</b>.\n"
         )
     return (
         head
@@ -201,21 +201,21 @@ ONLY_IMAGE_TEXT = (
     "Text, videos, stickers and other files are not accepted here."
 )
 
-NEED_UTR_FIRST_TEXT = "🔢 Please send your <b>UTR / Transaction ID</b> as a text message first."
+NEED_UTR_FIRST_TEXT = "🔢 Please send your <b>UTR / Transaction ID</b> as a text message first then Payment Screenshot Okay."
 
 
 def manual_pending_user(order: dict) -> str:
     return (
         "Auto Verify: No ❌\n"
         "\n"
-        "⏳ <b>Sent to the owner for manual approval</b>\n"
+        "⏳ <b>Actually Now i Sent to the owner for manual approval</b>\n"
         "\n"
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
         f"📦 Product: <b>{esc(order.get('product_name'))}</b>\n"
         f"💰 Amount: <b>{money(order['total_price'])}</b>\n"
         f"🔢 UTR: <code>{esc(order.get('utr') or '-')}</code>\n"
         "\n"
-        "Please wait — you will get the owner's response here soon. 🙏"
+        "Please wait — you will get the owner's response here soon🥰."
     )
 
 
@@ -235,10 +235,10 @@ def delivered_user(order: dict, key: str, source: str, reapproved: bool = False)
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
         f"📦 Product: <b>{esc(order.get('product_name'))}</b>\n"
         "\n"
-        "🔑 <b>Your reward:</b>\n"
+        "🔑 <b>Here is Your reward:</b>\n"
         f"<code>{esc(key)}</code>\n"
         "\n"
-        "<i>Tap the key to copy it. Enjoy! 🎉</i>"
+        "<i>Tap the Link to copy it. Enjoy! 🎉</i>"
     )
 
 
@@ -253,7 +253,7 @@ def approved_no_stock_user(order: dict, source: str) -> str:
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
         f"📦 Product: <b>{esc(order.get('product_name'))}</b>\n"
         "\n"
-        "Your payment is confirmed. 🎉 Your key is being prepared and will be sent to you shortly."
+        "Your payment is confirmed. 🎉 Your Order is being prepared and will be sent to you shortly."
     )
 
 
@@ -294,7 +294,7 @@ def help_text() -> str:
         "      ✅ Approved → reward delivered\n"
         "      ❌ Rejected → order closed\n"
         "\n"
-        "8️⃣ <b>Get your reward</b> — your key/link arrives in this chat. You can see it again anytime in <b>My Orders</b>.\n"
+        "8️⃣ <b>Get your reward</b> — your order arrives in this chat. You can see it again anytime in <b>My Orders</b>.\n"
         "\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "ℹ️ Every order has a unique <b>Order ID</b> (7 characters). Keep it for support.\n"
