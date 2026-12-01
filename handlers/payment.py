@@ -1,125 +1,301 @@
-"""Payment proof handler — processes photo / document uploads as payment proof."""
+"""
+Payment proof flow:   I Have Paid -> UTR (auto verify, 2 tries) -> screenshot -> result
 
-from datetime import datetime, timezone, timedelta
+  Auto Verify: Yes ✅ -> order approved + key delivered automatically
+  Auto Verify: No  ❌ -> owner gets UTR + screenshot (forwarded) with Approval / Reject buttons
+"""
 
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+import asyncio
+import logging
+import re
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from telegram import Update, InlineKeyboardMarkup
+from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from config import ADMIN_CHAT_ID, CURRENCY_SYMBOL
+import config
 import models
+import texts
+import verifier
+from config import ADMIN_CHAT_ID
+from handlers import delivery
+from handlers.ui import btn
 
-# IST offset for timestamp display
-_IST = timezone(timedelta(hours=5, minutes=30))
+logger = logging.getLogger(__name__)
+
+_UTR_RE = re.compile(r"^[0-9]{12}$")
+_locks: dict = {}                 # one lock per order (no double-processing)
+_last_admin_alert = {"t": 0.0}    # cool-down for "BharatPe API problem" alerts
+_ALERT_COOLDOWN = 30 * 60
+_PAYMENT_GRACE = timedelta(minutes=15)   # accept payments made a little before the order was created
 
 
-async def payment_proof_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle incoming photo or document messages as payment proof.
+def _lock(code: str) -> asyncio.Lock:
+    return _locks.setdefault(code, asyncio.Lock())
 
-    Only processes the message if the user is in the 'awaiting_proof' state.
-    Supports both photo uploads and document attachments (PDF receipts, etc.).
-    """
-    if not context.user_data.get("awaiting_proof"):
-        return  # Not awaiting proof — ignore silently
 
-    # Determine file_id from photo or document
-    if update.message.photo:
-        file_id = update.message.photo[-1].file_id  # Highest resolution
-    elif update.message.document:
-        file_id = update.message.document.file_id
-    else:
-        return  # Unsupported attachment type
+def _now():
+    return datetime.now(timezone.utc)
 
-    product_id = context.user_data.get("pending_product_id")
-    if not product_id:
-        context.user_data.pop("awaiting_proof", None)
-        await update.message.reply_text(
-            "⚠️ Something went wrong. Please start a new purchase.",
-            parse_mode="HTML",
-        )
+
+async def _alert_admin_once(bot, text: str) -> None:
+    if time.time() - _last_admin_alert["t"] < _ALERT_COOLDOWN:
+        return
+    _last_admin_alert["t"] = time.time()
+    await delivery.safe_send(bot, ADMIN_CHAT_ID, text)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Entry points (called from handlers/router.py)
+# ═════════════════════════════════════════════════════════════════════════════
+
+async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE, order: dict) -> None:
+    if order["status"] == "AWAIT_UTR":
+        await _handle_utr(update, context, order["order_code"])
+    elif order["status"] == "AWAIT_SS":
+        await update.message.reply_text(texts.ONLY_IMAGE_TEXT, parse_mode="HTML")
+
+
+async def handle_media(update: Update, context: ContextTypes.DEFAULT_TYPE, order: dict) -> None:
+    msg = update.message
+    if order["status"] == "AWAIT_UTR":
+        await msg.reply_text(texts.NEED_UTR_FIRST_TEXT, parse_mode="HTML")
         return
 
-    product = await models.get_product(product_id)
-    if not product:
-        context.user_data.pop("awaiting_proof", None)
-        context.user_data.pop("pending_product_id", None)
-        await update.message.reply_text(
-            "⚠️ Product not found. Please try again.",
-            parse_mode="HTML",
-        )
+    file_id, kind = None, None
+    if msg.photo:
+        file_id, kind = msg.photo[-1].file_id, "photo"
+    elif msg.document and (msg.document.mime_type or "").lower().startswith("image/"):
+        file_id, kind = msg.document.file_id, "document"
+
+    if not file_id:   # text / video / sticker / pdf / any other file
+        await msg.reply_text(texts.ONLY_IMAGE_TEXT, parse_mode="HTML")
         return
 
-    user = update.effective_user
-    username = user.username or "N/A"
-    first_name = user.first_name or "Customer"
+    await _finalize(update, context, order["order_code"], file_id, kind)
 
-    # Create order
-    order_id = await models.create_order(
-        user_id=user.id,
-        username=username,
-        first_name=first_name,
-        product_id=product_id,
-        quantity=1,
-        total_price=product["price"],
-        payment_proof_file_id=file_id,
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Step 1 — UTR + auto verification
+# ═════════════════════════════════════════════════════════════════════════════
+
+async def _handle_utr(update: Update, context: ContextTypes.DEFAULT_TYPE, code: str) -> None:
+    msg = update.message
+    bot = context.bot
+    raw = (msg.text or "").strip()
+    utr = re.sub(r"[\s\-]", "", raw).upper()
+
+    async with _lock(code):
+        order = await models.get_order_by_code(code)
+        if not order or order["status"] != "AWAIT_UTR":
+            return
+
+        # ── Not a 12-digit UTR? ask again (after 3 bad tries, accept it as a manual reference)
+        if not _UTR_RE.match(utr):
+            errors = int(order.get("utr_format_errors", 0)) + 1
+            await models.update_order(code, {"utr_format_errors": errors})
+            if errors < 3 or len(utr) < 6:
+                await msg.reply_text(texts.utr_bad_format(min(errors, 3)), parse_mode="HTML")
+                return
+            await _go_to_screenshot(update, bot, code, utr[:40], msg.message_id, auto=False,
+                                    note="We could not read a 12-digit UTR from your message.")
+            return
+
+        # ── Auto verification disabled -> manual path
+        if not verifier.is_enabled():
+            await _go_to_screenshot(update, bot, code, utr, msg.message_id, auto=False)
+            return
+
+        # ── Auto verify
+        status_msg = await msg.reply_text(texts.verifying_text(), parse_mode="HTML")
+        not_before = (order.get("created_at") or _now())
+        if not_before.tzinfo is None:
+            not_before = not_before.replace(tzinfo=timezone.utc)
+        result = await verifier.verify_utr(utr, order["total_price"], not_before - _PAYMENT_GRACE)
+
+        attempts = int(order.get("utr_attempts", 0)) + 1
+        await models.update_order(
+            code, {"utr_attempts": attempts},
+            push={"utr_history": {"utr": utr, "result": result.status, "at": _now()}},
+        )
+
+        if result.status == verifier.API_ERROR:
+            # Our problem, not the customer's -> go to manual approval without using an attempt
+            logger.error("Auto verify unavailable: %s", result.detail)
+            await _alert_admin_once(
+                bot,
+                "⚠️ <b>Auto-verify problem</b>\n"
+                f"BharatPe API error: <code>{texts.esc(result.detail)}</code>\n"
+                "New orders are going to <b>manual approval</b> until this is fixed "
+                "(check BHARATPE_TOKEN / BHARATPE_COOKIE).",
+            )
+            await _safe_edit(status_msg, "")
+            await _go_to_screenshot(update, bot, code, utr, msg.message_id, auto=False)
+            return
+
+        if result.ok:
+            claimed, other = await models.claim_utr(utr, code)
+            if claimed:
+                await models.update_order(code, {
+                    "utr": utr, "utr_msg_id": msg.message_id, "auto_verified": True,
+                    "verify_vpa": result.payer_vpa,
+                    "verify_paid_at": result.paid_at, "verify_amount": result.amount,
+                })
+                await _safe_edit(status_msg, "")
+                await _go_to_screenshot(update, bot, code, utr, msg.message_id, auto=True, already_saved=True)
+                return
+            reason = "This UTR was already used for another order."
+            await models.update_order(code, {"dup_utr_of": other})
+        elif result.status == verifier.AMOUNT_MISMATCH:
+            reason = "A payment with this UTR was found, but the amount does not match the product price."
+        elif result.status == verifier.OLD_TXN:
+            reason = "This payment is older than your order, so it cannot be used for it."
+        else:
+            reason = "We could not find a payment with this UTR yet."
+
+        if attempts >= config.AUTO_VERIFY_MAX_ATTEMPTS:
+            await _safe_edit(status_msg, "")
+            await _go_to_screenshot(update, bot, code, utr, msg.message_id, auto=False,
+                                    note="Automatic verification could not confirm your payment.")
+        else:
+            await _safe_edit(status_msg, texts.verify_failed_retry(attempts, config.AUTO_VERIFY_MAX_ATTEMPTS, reason))
+
+
+async def _safe_edit(message, text: str) -> None:
+    """Edit the 'verifying…' message; if text is empty just delete it."""
+    try:
+        if text:
+            await message.edit_text(text, parse_mode="HTML")
+        else:
+            await message.delete()
+    except TelegramError:
+        pass
+
+
+async def _go_to_screenshot(update: Update, bot, code: str, utr: str, utr_msg_id: int,
+                            auto: bool, note: str = "", already_saved: bool = False) -> None:
+    """Move the order to the screenshot step and ask for the screenshot."""
+    fields = {"status": "AWAIT_SS", "utr": utr, "utr_msg_id": utr_msg_id}
+    if not already_saved:
+        fields["auto_verified"] = False
+    order = await models.transition_order(code, ["AWAIT_UTR"], fields)
+    if not order:
+        return
+    await update.effective_chat.send_message(texts.ask_screenshot(auto, note), parse_mode="HTML")
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Step 2 — screenshot -> approve automatically or send to the owner
+# ═════════════════════════════════════════════════════════════════════════════
+
+async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE, code: str,
+                    file_id: str, kind: str) -> None:
+    msg = update.message
+    bot = context.bot
+
+    async with _lock(code):
+        order = await models.get_order_by_code(code)
+        if not order or order["status"] != "AWAIT_SS":
+            return
+
+        proof = {
+            "payment_proof_file_id": file_id, "ss_msg_id": msg.message_id,
+            "ss_kind": kind, "proof_at": _now(),
+        }
+
+        # ── Auto verified -> approve + deliver now
+        if order.get("auto_verified"):
+            res = await delivery.approve_and_deliver(
+                bot, code, source="auto", from_statuses=["AWAIT_SS"], extra_fields=proof,
+            )
+            if res:
+                await _notify_owner(bot, res["order"], needs_action=False, key=res["key"])
+            _locks.pop(code, None)
+            return
+
+        # ── Manual approval needed
+        order = await models.transition_order(
+            code, ["AWAIT_SS"], {**proof, "status": "PENDING", "sent_to_owner_at": _now()},
+        )
+        if not order:
+            return
+        order = (await models._with_product_names([order]))[0]
+
+    await msg.reply_text(
+        texts.manual_pending_user(order), parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[btn("🏠 Main Menu", "menu_main")]]),
     )
+    await _notify_owner(bot, order, needs_action=True)
+    _locks.pop(code, None)
 
-    # Clear state
-    context.user_data.pop("awaiting_proof", None)
-    context.user_data.pop("pending_product_id", None)
 
-    # ── Send confirmation to customer ──
-    customer_text = (
-        "✅ <b>Order Placed Successfully!</b>\n"
-        "\n"
-        f"🆔 Order ID: <b>#{order_id}</b>\n"
-        f"📦 Product: <b>{product['name']}</b>\n"
-        f"💰 Amount: <b>{CURRENCY_SYMBOL}{product['price']}</b>\n"
-        f"📋 Status: ⏳ <i>Pending Verification</i>\n"
-        "\n"
-        "You'll be notified once your payment is verified! 🔔"
-    )
-    keyboard = [[InlineKeyboardButton("🔙 Main Menu", callback_data="menu_main")]]
-    await update.message.reply_text(
-        customer_text,
-        parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup(keyboard),
-    )
+# ═════════════════════════════════════════════════════════════════════════════
+# Owner notification
+# ═════════════════════════════════════════════════════════════════════════════
 
-    # ── Send notification to admin ──
-    now = datetime.now(_IST).strftime("%d %b %Y, %I:%M %p IST")
-    admin_text = (
-        f"🔔 <b>NEW ORDER #{order_id}</b>\n"
-        "\n"
-        f"👤 Customer: @{username} ({first_name})\n"
-        f"🆔 User ID: <code>{user.id}</code>\n"
-        f"📦 Product: <b>{product['name']}</b>\n"
-        f"💰 Amount: <b>{CURRENCY_SYMBOL}{product['price']}</b>\n"
-        f"📅 Time: {now}\n"
-        "\n"
-        "📸 Payment proof attached below ⬇️"
-    )
-    await context.bot.send_message(
-        chat_id=ADMIN_CHAT_ID,
-        text=admin_text,
-        parse_mode="HTML",
-    )
-
-    # Send the payment proof to admin
-    if update.message.photo:
-        await context.bot.send_photo(chat_id=ADMIN_CHAT_ID, photo=file_id)
-    else:
-        await context.bot.send_document(chat_id=ADMIN_CHAT_ID, document=file_id)
-
-    # Send action buttons to admin
-    action_keyboard = [
-        [
-            InlineKeyboardButton("✅ Approve", callback_data=f"approve_{order_id}"),
-            InlineKeyboardButton("❌ Reject", callback_data=f"reject_{order_id}"),
-        ]
+def owner_summary(order: dict, headline: str, key: Optional[str] = None) -> str:
+    uname = order.get("username")
+    handle = f"@{texts.esc(uname)}" if uname and uname != "N/A" else "no username"
+    lines = [
+        texts.auto_verify_line(order),
+        "",
+        headline,
+        "",
+        f"🧾 Order No: <b>#{order['id']}</b>",
+        f"🆔 Order ID: <code>{texts.esc(order['order_code'])}</code>",
+        f"📦 Product: <b>{texts.esc(order.get('product_name'))}</b> "
+        f"(ID: <code>{texts.esc(order.get('product_code') or order['product_id'])}</code>)",
+        f"💰 Amount: <b>{texts.money(order['total_price'])}</b>",
+        f"🔢 UTR / Txn ID: <code>{texts.esc(order.get('utr') or '-')}</code>",
+        f"👤 Customer: {texts.esc(order.get('first_name'))} ({handle})",
+        f"🆔 User ID: <code>{order['user_id']}</code>",
+        f"🕐 Tapped “I Have Paid”: {texts.fmt_time(order.get('submitted_at'))}",
+        f"📸 Screenshot sent: {texts.fmt_time(order.get('proof_at'))}",
     ]
-    await context.bot.send_message(
-        chat_id=ADMIN_CHAT_ID,
-        text=f"<b>Actions for Order #{order_id}:</b>",
-        parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup(action_keyboard),
-    )
+    if order.get("auto_verified"):
+        lines.append(f"✅ Verified payer: {texts.esc(order.get('verify_vpa') or 'N/A')}")
+    attempts = order.get("utr_attempts", 0)
+    if attempts:
+        lines.append(f"🔁 Auto-verify attempts: {attempts}/{config.AUTO_VERIFY_MAX_ATTEMPTS}")
+    if order.get("dup_utr_of"):
+        lines.append(f"⚠️ <b>This UTR was already used on order</b> <code>{texts.esc(order['dup_utr_of'])}</code>")
+    if key:
+        lines += ["", f"🔑 Delivered key: <code>{texts.esc(key)}</code>"]
+    return "\n".join(lines)
+
+
+async def _notify_owner(bot, order: dict, needs_action: bool, key: Optional[str] = None) -> None:
+    """Forward the customer's UTR message + screenshot, then the details (with buttons if needed)."""
+    uid = order["user_id"]
+
+    # 1) forwarded UTR message  2) forwarded screenshot  (with the "Forwarded from" tag)
+    for msg_id in (order.get("utr_msg_id"), order.get("ss_msg_id")):
+        if not msg_id:
+            continue
+        try:
+            await bot.forward_message(chat_id=ADMIN_CHAT_ID, from_chat_id=uid, message_id=msg_id)
+        except TelegramError as exc:
+            logger.warning("forward failed (%s) -> sending file directly", exc)
+            if msg_id == order.get("ss_msg_id") and order.get("payment_proof_file_id"):
+                try:
+                    if order.get("ss_kind") == "document":
+                        await bot.send_document(ADMIN_CHAT_ID, order["payment_proof_file_id"])
+                    else:
+                        await bot.send_photo(ADMIN_CHAT_ID, order["payment_proof_file_id"])
+                except TelegramError:
+                    pass
+
+    if needs_action:
+        headline = "🔔 <b>NEW ORDER — manual approval needed</b>"
+        markup = InlineKeyboardMarkup([[
+            btn("Approval ✅", f"approve_{order['order_code']}", "success"),
+            btn("Reject ❌", f"reject_{order['order_code']}", "danger"),
+        ]])
+    else:
+        headline = "✅ <b>NEW ORDER — approved automatically</b>"
+        markup = None
+
+    await delivery.safe_send(bot, ADMIN_CHAT_ID, owner_summary(order, headline, key), reply_markup=markup)

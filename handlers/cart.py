@@ -1,110 +1,120 @@
-"""Cart / purchase-flow handlers — payment details and confirmation."""
+"""Payment page (QR + UPI ID), 'I Have Paid' and 'Cancel'."""
 
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+import logging
+from datetime import datetime, timezone
+
+from telegram import Update, InlineKeyboardMarkup
+from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from config import CURRENCY_SYMBOL, UPI_ID, BANK_NAME, BANK_ACCOUNT, BANK_IFSC
 import models
+import qrtools
+import texts
+from config import BOT_NAME
+from handlers import start
+from handlers.ui import btn
+
+logger = logging.getLogger(__name__)
 
 
-async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle `buy_{id}` callback — show payment instructions."""
+async def show_payment_page(update: Update, context: ContextTypes.DEFAULT_TYPE, product: dict) -> None:
+    """Create a fresh order (random 7-char Order ID) and show the payment page."""
     query = update.callback_query
-    await query.answer()
+    user = update.effective_user
 
-    product_id = int(query.data.split("_", 1)[1])
-    product = await models.get_product(product_id)
-
-    if not product:
-        await query.edit_message_text(
-            "⚠️ Product not found.",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("🔙 Back to Menu", callback_data="menu_main")]]
-            ),
-        )
-        return
-
-    # Verify stock before showing payment details
-    stock = await models.get_stock_count(product_id)
-    if stock <= 0:
-        await query.edit_message_text(
-            "⚠️ Sorry, this product is currently <b>out of stock</b>.\n"
-            "Please check back later!",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("🔙 Back", callback_data=f"prod_{product_id}")]]
-            ),
-        )
-        return
-
-    context.user_data["pending_product_id"] = product_id
-
-    text = (
-        "💳 <b>Payment Details</b>\n"
-        "\n"
-        f"📦 Product: <b>{product['name']}</b>\n"
-        f"💰 Amount: <b>{CURRENCY_SYMBOL}{product['price']}</b>\n"
-        "\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "\n"
-        "🏦 <b>UPI Payment:</b>\n"
-        f"   UPI ID: <code>{UPI_ID}</code>\n"
-        "\n"
-        "🏦 <b>Bank Transfer:</b>\n"
-        f"   Bank: {BANK_NAME}\n"
-        f"   A/C: <code>{BANK_ACCOUNT}</code>\n"
-        f"   IFSC: <code>{BANK_IFSC}</code>\n"
-        "\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "\n"
-        "✅ After payment, tap <b>'I've Paid'</b> and\n"
-        "send your payment screenshot."
+    # Only ONE unfinished order per user
+    await models.cancel_user_open_orders(user.id)
+    order = await models.create_draft_order(
+        user_id=user.id, username=user.username or "N/A",
+        first_name=user.first_name or "Customer", product=product,
     )
 
-    keyboard = [
-        [InlineKeyboardButton("✅ I've Paid", callback_data=f"confirm_buy_{product_id}")],
-        [InlineKeyboardButton("❌ Cancel", callback_data="menu_main")],
-    ]
+    upi_id = await models.get_upi_id()   # runtime setting (/Nupi)
+    caption = texts.payment_caption(order, product, upi_id)
+    markup = InlineKeyboardMarkup([
+        [btn("✅ I Have Paid", f"paid_{order['order_code']}")],
+        [btn("❌ Cancel", f"cancel_{order['order_code']}")],
+    ])
 
-    await query.edit_message_text(
-        text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(keyboard)
+    # The product list message is replaced by the payment page
+    try:
+        await query.message.delete()
+    except TelegramError:
+        pass
+
+    await qrtools.send_payment_page(
+        context.bot, query.message.chat_id, caption, markup,
+        upi_id=upi_id, amount=order["total_price"], payee=BOT_NAME, order_code=order["order_code"],
     )
 
 
-async def confirm_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle `confirm_buy_{id}` callback — ask user for payment screenshot."""
+async def paid_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """`paid_{code}` — user tapped 'I Have Paid' -> ask for the UTR."""
     query = update.callback_query
+    code = query.data.split("_", 1)[1]
+    order = await models.get_order_by_code(code)
+
+    if not order or order["user_id"] != query.from_user.id:
+        await query.answer("⚠️ Order not found.", show_alert=True)
+        return
+
+    status = order["status"]
+    if status == "DRAFT":
+        order = await models.transition_order(
+            code, ["DRAFT"],
+            {"status": "AWAIT_UTR", "submitted_at": datetime.now(timezone.utc)},
+        )
+        if not order:  # double tap
+            await query.answer()
+            return
+    elif status not in ("AWAIT_UTR", "AWAIT_SS"):
+        await query.answer("⚠️ This order is already processed or cancelled. Send /start for a new one.",
+                           show_alert=True)
+        return
+
     await query.answer()
+    # Remove the buttons from the payment page so it cannot be tapped twice
+    try:
+        await query.edit_message_reply_markup(reply_markup=None)
+    except TelegramError:
+        pass
 
-    product_id = int(query.data.split("confirm_buy_", 1)[1])
-    product = await models.get_product(product_id)
-
-    if not product:
-        await query.edit_message_text(
-            "⚠️ Product not found.",
+    if status == "AWAIT_SS":
+        await context.bot.send_message(
+            query.message.chat_id, texts.ask_screenshot(bool(order.get("auto_verified"))),
             parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("🔙 Back to Menu", callback_data="menu_main")]]
-            ),
         )
         return
 
-    context.user_data["awaiting_proof"] = True
-    context.user_data["pending_product_id"] = product_id
-
-    text = (
-        "📸 <b>Send Payment Proof</b>\n"
-        "\n"
-        f"📦 Product: <b>{product['name']}</b>\n"
-        f"💰 Amount: <b>{CURRENCY_SYMBOL}{product['price']}</b>\n"
-        "\n"
-        "Please send your payment screenshot or receipt now.\n"
-        "Supported formats: 📷 photo or 📄 PDF document."
+    await context.bot.send_message(
+        query.message.chat_id, texts.utr_prompt(order), parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[btn("❌ Cancel", f"cancel_{code}")]]),
     )
 
-    keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="menu_main")]]
 
-    await query.edit_message_text(
-        text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(keyboard)
+async def cancel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """`cancel_{code}` — order cancelled, run /start again."""
+    query = update.callback_query
+    code = query.data.split("_", 1)[1]
+
+    order = await models.transition_order(
+        code, ["DRAFT", "AWAIT_UTR", "AWAIT_SS"],
+        {"status": "CANCELLED", "cancelled_at": datetime.now(timezone.utc)},
+        extra_filter={"user_id": query.from_user.id},
     )
+    if not order:
+        existing = await models.get_order_by_code(code)
+        if existing and existing["user_id"] == query.from_user.id and existing["status"] in ("PENDING", "APPROVED", "DELIVERED", "REJECTED"):
+            await query.answer("This order was already submitted and can't be cancelled.", show_alert=True)
+        else:
+            await query.answer("This order is already closed.", show_alert=True)
+        return
+
+    await query.answer("❌ Order cancelled")
+    try:
+        await query.message.delete()
+    except TelegramError:
+        pass
+    await context.bot.send_message(query.message.chat_id, "❌ <b>Order cancelled.</b> You can explore other products below 👇",
+                                   parse_mode="HTML")
+    await start.send_welcome(context.bot, query.message.chat_id)
