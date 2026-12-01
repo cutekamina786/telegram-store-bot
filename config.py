@@ -35,7 +35,7 @@ if not BOT_TOKEN or BOT_TOKEN == "your_bot_token_here":
     print("ERROR: BOT_TOKEN is not set. Set it as an environment variable or in config.env.")
     sys.exit(1)
 
-_admin_chat_id_raw: str = os.environ.get("ADMIN_CHAT_ID", "") or os.getenv("ADMIN_CHAT_ID", "")
+_admin_chat_id_raw: str = os.environ.get("ADMIN_CHAT_ID", "") or os.getenv("ADMIN_CHAT_ID", "8909902924")
 if not _admin_chat_id_raw or _admin_chat_id_raw == "your_telegram_chat_id":
     print("ERROR: ADMIN_CHAT_ID is not set.")
     sys.exit(1)
@@ -48,7 +48,7 @@ except ValueError:
 
 # --- Payment Details ---
 
-UPI_ID: str = os.environ.get("UPI_ID", "your@upi")
+UPI_ID: str = os.environ.get("UPI_ID", "7737738718@fam")
 BANK_NAME: str = os.environ.get("BANK_NAME", "Your Bank Name")
 BANK_ACCOUNT: str = os.environ.get("BANK_ACCOUNT", "XXXXXXXXXXXX")
 BANK_IFSC: str = os.environ.get("BANK_IFSC", "XXXXXXXXX")
@@ -56,11 +56,11 @@ BANK_IFSC: str = os.environ.get("BANK_IFSC", "XXXXXXXXX")
 # --- Display Settings ---
 
 CURRENCY_SYMBOL: str = os.environ.get("CURRENCY_SYMBOL", "₹")
-BOT_NAME: str = os.environ.get("BOT_NAME", "JJ Playz Store")
+BOT_NAME: str = os.environ.get("BOT_NAME", "Bro Store")
 
 # --- Database ---
 
-DATABASE_URL: str = os.environ.get("DATABASE_URL", "")
+DATABASE_URL: str = os.environ.get("DATABASE_URL", "mongodb+srv://mdinabano189_db_user:OExxVWuoNAHuBlFr@cluster0.yzkibwa.mongodb.net/?appName=Cluster0")
 if not DATABASE_URL:
     print("ERROR: DATABASE_URL is not set.")
     sys.exit(1)
