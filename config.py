@@ -25,8 +25,8 @@ except ImportError:
 # --- Debug: show which env vars are detected ---
 print(f"DEBUG: BOT_TOKEN present = {bool(os.environ.get('BOT_TOKEN'))}")
 print(f"DEBUG: ADMIN_CHAT_ID present = {bool(os.environ.get('ADMIN_CHAT_ID'))}")
-print(f"DEBUG: DATABASE_URL present = {bool(os.environ.get('DATABASE_URL'))}")
-print(f"DEBUG: All env var keys = {[k for k in os.environ.keys() if k in ('BOT_TOKEN','ADMIN_CHAT_ID','DATABASE_URL','UPI_ID','BOT_NAME','CURRENCY_SYMBOL')]}")
+print(f"DEBUG: MONGODB_URI present = {bool(os.environ.get('MONGODB_URI') or os.environ.get('DATABASE_URL'))}")
+print(f"DEBUG: All env var keys = {[k for k in os.environ.keys() if k in ('BOT_TOKEN','ADMIN_CHAT_ID','MONGODB_URI','MONGODB_DB','DATABASE_URL','UPI_ID','BOT_NAME','CURRENCY_SYMBOL')]}")
 
 # --- Required Settings ---
 
@@ -58,9 +58,17 @@ BANK_IFSC: str = os.environ.get("BANK_IFSC", "XXXXXXXXX")
 CURRENCY_SYMBOL: str = os.environ.get("CURRENCY_SYMBOL", "₹")
 BOT_NAME: str = os.environ.get("BOT_NAME", "Bro Store")
 
-# --- Database ---
+# --- Database (MongoDB Atlas) ---
 
-DATABASE_URL: str = os.environ.get("DATABASE_URL", "mongodb+srv://mdinabano189_db_user:OExxVWuoNAHuBlFr@cluster0.yzkibwa.mongodb.net/?appName=Cluster0")
-if not DATABASE_URL:
-    print("ERROR: DATABASE_URL is not set.")
+# Set MONGODB_URI in Render -> Environment (or in config.env for local dev).
+# DATABASE_URL is still accepted as a fallback name, but it must be a MongoDB URI.
+MONGODB_URI: str = os.environ.get("MONGODB_URI", "") or os.environ.get("DATABASE_URL", "")
+if not MONGODB_URI:
+    print("ERROR: MONGODB_URI is not set. Set it as an environment variable or in config.env.")
     sys.exit(1)
+if not MONGODB_URI.startswith(("mongodb://", "mongodb+srv://")):
+    print("ERROR: MONGODB_URI must start with 'mongodb://' or 'mongodb+srv://'.")
+    sys.exit(1)
+
+# Database name inside the cluster (used when the URI itself has no /dbname part)
+MONGODB_DB: str = os.environ.get("MONGODB_DB", "telegram_store")

@@ -1,126 +1,133 @@
 """
-Async PostgreSQL database manager for the Telegram Digital Store Bot.
+Async MongoDB database manager for the Telegram Digital Store Bot.
 
-Uses asyncpg with a connection pool for Supabase/Neon PostgreSQL.
+Uses PyMongo's native async client (AsyncMongoClient) for MongoDB Atlas.
+
+Collections (same names as the old tables):
+    categories, products, digital_keys, orders
+
+Every document keeps an integer ``id`` field (auto-incremented through the
+``counters`` collection) so the rest of the bot — callback data like
+``prod_5`` / ``approve_12`` and order numbers like ``#12`` — works exactly
+as before.
 """
 
-import asyncpg
-from config import DATABASE_URL
+from datetime import datetime, timezone
+from typing import List
 
-# Global connection pool
-_pool: asyncpg.Pool | None = None
+from pymongo import AsyncMongoClient, ASCENDING, ReturnDocument
+from pymongo.asynchronous.database import AsyncDatabase
+
+from config import MONGODB_URI, MONGODB_DB
+
+# Global client / database handles (created lazily inside the running event loop)
+_client: AsyncMongoClient | None = None
+_db: AsyncDatabase | None = None
 
 
-async def get_pool() -> asyncpg.Pool:
-    """Get or create the connection pool."""
-    global _pool
-    if _pool is None:
-        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
-    return _pool
+async def get_db() -> AsyncDatabase:
+    """Get or create the MongoDB database handle."""
+    global _client, _db
+    if _db is None:
+        _client = AsyncMongoClient(MONGODB_URI, serverSelectionTimeoutMS=15000)
+        try:
+            _db = _client.get_default_database()  # db name given inside the URI
+        except Exception:
+            _db = _client[MONGODB_DB]
+    return _db
+
+
+async def next_id(name: str, count: int = 1) -> int:
+    """
+    Atomically reserve ``count`` sequential ids for collection ``name``.
+
+    Returns the FIRST reserved id (ids are first .. first + count - 1).
+    """
+    db = await get_db()
+    doc = await db.counters.find_one_and_update(
+        {"_id": name},
+        {"$inc": {"seq": count}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    return doc["seq"] - count + 1
 
 
 async def init_db() -> None:
-    """Create all tables if they do not already exist."""
-    pool = await get_pool()
-    async with pool.acquire() as conn:
-        await conn.execute("""
-            CREATE TABLE IF NOT EXISTS categories (
-                id          SERIAL PRIMARY KEY,
-                name        TEXT NOT NULL,
-                description TEXT,
-                emoji       TEXT DEFAULT '📦',
-                is_active   BOOLEAN DEFAULT TRUE,
-                created_at  TIMESTAMP DEFAULT NOW()
-            );
+    """Create all indexes if they do not already exist (collections are lazy in MongoDB)."""
+    db = await get_db()
+    await db.command("ping")  # fail fast if the connection / credentials are wrong
 
-            CREATE TABLE IF NOT EXISTS products (
-                id          SERIAL PRIMARY KEY,
-                category_id INTEGER REFERENCES categories(id),
-                name        TEXT NOT NULL,
-                description TEXT,
-                price       REAL NOT NULL,
-                currency    TEXT DEFAULT 'INR',
-                is_active   BOOLEAN DEFAULT TRUE,
-                created_at  TIMESTAMP DEFAULT NOW()
-            );
-
-            CREATE TABLE IF NOT EXISTS digital_keys (
-                id          SERIAL PRIMARY KEY,
-                product_id  INTEGER REFERENCES products(id),
-                key_value   TEXT NOT NULL,
-                is_sold     BOOLEAN DEFAULT FALSE,
-                order_id    INTEGER,
-                added_at    TIMESTAMP DEFAULT NOW(),
-                sold_at     TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS orders (
-                id                      SERIAL PRIMARY KEY,
-                user_id                 BIGINT NOT NULL,
-                username                TEXT,
-                first_name              TEXT,
-                product_id              INTEGER REFERENCES products(id),
-                quantity                INTEGER DEFAULT 1,
-                total_price             REAL NOT NULL,
-                status                  TEXT DEFAULT 'PENDING',
-                payment_proof_file_id   TEXT,
-                delivered_key           TEXT,
-                created_at              TIMESTAMP DEFAULT NOW(),
-                updated_at              TIMESTAMP DEFAULT NOW()
-            );
-        """)
+    await db.categories.create_index([("id", ASCENDING)], unique=True)
+    await db.products.create_index([("id", ASCENDING)], unique=True)
+    await db.products.create_index([("category_id", ASCENDING)])
+    await db.digital_keys.create_index([("id", ASCENDING)], unique=True)
+    await db.digital_keys.create_index(
+        [("product_id", ASCENDING), ("is_sold", ASCENDING), ("id", ASCENDING)]
+    )
+    await db.orders.create_index([("id", ASCENDING)], unique=True)
+    await db.orders.create_index([("user_id", ASCENDING)])
+    await db.orders.create_index([("status", ASCENDING)])
 
 
 async def seed_data() -> None:
     """
     Insert BGMI product catalog (Android + iOS) ONLY when the categories
-    table is empty (first run).
+    collection is empty (first run).
     """
-    pool = await get_pool()
-    async with pool.acquire() as conn:
-        count = await conn.fetchval("SELECT COUNT(*) FROM categories")
-        if count > 0:
-            return  # data already seeded
+    db = await get_db()
+    if await db.categories.count_documents({}, limit=1) > 0:
+        return  # data already seeded
 
-        # --- Categories (one per platform) ---
-        await conn.executemany(
-            "INSERT INTO categories (name, description, emoji) VALUES ($1, $2, $3)",
-            [
-                ("📱 BGMI Android", "BGMI mod keys for Android devices", "📱"),
-                ("🍎 BGMI iOS", "BGMI mod keys for iOS devices", "🍎"),
-            ],
-        )
+    now = datetime.now(timezone.utc)
 
-        # --- Products ---
-        # Category 1 = Android, Category 2 = iOS
-        products = [
-            # ── Android (category_id = 1) ──────────────────────────────
-            (1, "MARS Loader — 1 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Day access",    80.0),
-            (1, "MARS Loader — 3 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 3 Day access",   200.0),
-            (1, "MARS Loader — 1 Week",  "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Week access",  320.0),
-            (1, "MARS Loader — 1 Month", "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Month access", 650.0),
-            (1, "ZTRAX — 1 Day",    "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Day access",      140.0),
-            (1, "ZTRAX — 1 Week",   "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Week access",     400.0),
-            (1, "ZTRAX — 1 Month",  "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Month access",    999.0),
-            (1, "ZTRAX — Season",   "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • Full Season access", 1400.0),
-            (1, "King Mod — 1 Day",   "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Day access",   200.0),
-            (1, "King Mod — 1 Week",  "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Week access",  700.0),
-            (1, "King Mod — 1 Month", "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Month access", 1800.0),
+    # --- Categories (one per platform) ---
+    android_id = await next_id("categories", 2)
+    ios_id = android_id + 1
+    await db.categories.insert_many([
+        {
+            "id": android_id, "name": "📱 BGMI Android",
+            "description": "BGMI mod keys for Android devices",
+            "emoji": "📱", "is_active": True, "created_at": now,
+        },
+        {
+            "id": ios_id, "name": "🍎 BGMI iOS",
+            "description": "BGMI mod keys for iOS devices",
+            "emoji": "🍎", "is_active": True, "created_at": now,
+        },
+    ])
 
-            # ── iOS (category_id = 2) ──────────────────────────────────
-            (2, "MARS Loader — 1 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Day access",    80.0),
-            (2, "MARS Loader — 3 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 3 Day access",   200.0),
-            (2, "MARS Loader — 1 Week",  "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Week access",  320.0),
-            (2, "MARS Loader — 1 Month", "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Month access", 650.0),
-            (2, "ZTRAX — 1 Day",    "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Day access",      140.0),
-            (2, "ZTRAX — 1 Week",   "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Week access",     400.0),
-            (2, "ZTRAX — 1 Month",  "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Month access",    999.0),
-            (2, "ZTRAX — Season",   "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • Full Season access", 1400.0),
-            (2, "King Mod — 1 Day",   "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Day access",   200.0),
-            (2, "King Mod — 1 Week",  "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Week access",  700.0),
-            (2, "King Mod — 1 Month", "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Month access", 1800.0),
-        ]
-        await conn.executemany(
-            "INSERT INTO products (category_id, name, description, price) VALUES ($1, $2, $3, $4)",
-            products,
-        )
+    # --- Products ---
+    # Same catalog for both platforms: (name, description, price)
+    catalog = [
+        ("MARS Loader — 1 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Day access",    80.0),
+        ("MARS Loader — 3 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 3 Day access",   200.0),
+        ("MARS Loader — 1 Week",  "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Week access",  320.0),
+        ("MARS Loader — 1 Month", "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Month access", 650.0),
+        ("ZTRAX — 1 Day",    "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Day access",      140.0),
+        ("ZTRAX — 1 Week",   "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Week access",     400.0),
+        ("ZTRAX — 1 Month",  "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Month access",    999.0),
+        ("ZTRAX — Season",   "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • Full Season access", 1400.0),
+        ("King Mod — 1 Day",   "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Day access",   200.0),
+        ("King Mod — 1 Week",  "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Week access",  700.0),
+        ("King Mod — 1 Month", "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Month access", 1800.0),
+    ]
+
+    # Android products first (in order), then iOS products (in order)
+    rows: List[tuple] = [(android_id, *item) for item in catalog] + \
+                        [(ios_id, *item) for item in catalog]
+
+    first_id = await next_id("products", len(rows))
+    docs = []
+    for offset, (category_id, name, description, price) in enumerate(rows):
+        docs.append({
+            "id": first_id + offset,
+            "category_id": category_id,
+            "name": name,
+            "description": description,
+            "price": price,
+            "currency": "INR",
+            "is_active": True,
+            "created_at": now,
+        })
+    await db.products.insert_many(docs)

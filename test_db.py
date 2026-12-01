@@ -5,24 +5,24 @@ import io
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
-from database import init_db, seed_data, get_pool
+from database import init_db, seed_data, get_db
 
 
 async def test():
     await init_db()
-    print("OK - Tables created!")
+    print("OK - MongoDB connected & indexes created!")
 
     await seed_data()
     print("OK - Data seeded!")
 
-    pool = await get_pool()
+    db = await get_db()
 
-    cats = await pool.fetch("SELECT emoji, name FROM categories ORDER BY id")
+    cats = await db.categories.find({}, {"_id": 0}).sort("id", 1).to_list(length=None)
     print(f"\nCategories ({len(cats)}):")
     for c in cats:
         print(f"  {c['name']}")
 
-    prods = await pool.fetch("SELECT id, name, price FROM products ORDER BY id")
+    prods = await db.products.find({}, {"_id": 0}).sort("id", 1).to_list(length=None)
     print(f"\nProducts ({len(prods)}):")
     for p in prods:
         print(f"  #{p['id']} {p['name']} - Rs{p['price']}")

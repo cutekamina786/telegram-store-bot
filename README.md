@@ -133,9 +133,9 @@ ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ
 
 ## 🗄️ Database
 
-The bot uses **SQLite** — all data is stored in a single `store.db` file in the project root. No external database setup needed.
+The bot uses **MongoDB (Atlas)**. Set the `MONGODB_URI` environment variable (Render → Environment, or `config.env` locally). Collections and indexes are created automatically on first run.
 
-### Tables
+### Collections
 - `categories` — Product categories with emoji icons
 - `products` — Products with prices, linked to categories
 - `digital_keys` — Inventory of digital keys, linked to products
@@ -204,7 +204,7 @@ telegram-store-bot/
 ├── config.py               # Configuration loader
 ├── config.env              # Your config (create from .example)
 ├── config.env.example      # Example configuration
-├── database.py             # SQLite database manager
+├── database.py             # MongoDB database manager
 ├── models.py               # Data query/mutation functions
 ├── handlers/
 │   ├── __init__.py
@@ -215,7 +215,6 @@ telegram-store-bot/
 │   ├── orders.py           # Customer order history
 │   └── admin.py            # Admin commands & actions
 ├── requirements.txt        # Python dependencies
-├── store.db                # SQLite database (auto-created)
 └── README.md               # This file
 ```
 
@@ -226,7 +225,7 @@ telegram-store-bot/
 - Never commit `config.env` to version control
 - Keep your BOT_TOKEN secret
 - The bot restricts all admin commands to your `ADMIN_CHAT_ID`
-- Digital keys are stored in plaintext in SQLite — suitable for most use cases
+- Digital keys are stored in plaintext in MongoDB — suitable for most use cases
 - For production with sensitive data, consider encrypting the database
 
 ---
