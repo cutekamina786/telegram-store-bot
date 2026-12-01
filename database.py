@@ -102,23 +102,23 @@ async def seed_data() -> None:
 
     cat_id = await next_id("categories")
     await db.categories.insert_one({
-        "id": cat_id, "name": "🎯 BGMI Mods",
-        "description": "BGMI mod keys",
+        "id": cat_id, "name": "🎯 Product",
+        "description": "Product Details",
         "emoji": "🎯", "is_active": True, "created_at": now,
     })
 
     catalog = [
-        ("MARS Loader — 1 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Day access",    80.0),
-        ("MARS Loader — 3 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 3 Day access",   200.0),
-        ("MARS Loader — 1 Week",  "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Week access",  320.0),
-        ("MARS Loader — 1 Month", "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Month access", 650.0),
-        ("ZTRAX — 1 Day",    "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Day access",      140.0),
-        ("ZTRAX — 1 Week",   "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Week access",     400.0),
-        ("ZTRAX — 1 Month",  "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • 1 Month access",    999.0),
-        ("ZTRAX — Season",   "Bypass with ESP + Aimbot • Touch simulation aimbot • Recoil control • Bullet prediction • Full Season access", 1400.0),
-        ("King Mod — 1 Day",   "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Day access",   200.0),
-        ("King Mod — 1 Week",  "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Week access",  700.0),
-        ("King Mod — 1 Month", "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Month access", 1800.0),
+        ("Product-01 Here",   "Product-01 Details Here",    01.0),
+        ("Product-02 Here",   "Product-02 Details Here",   02.0),
+        ("Product-03 Here",  "Product-03 Details Here",  03.0),
+        ("Product-04 Here", "Product-04 Details Here", 04.0),
+        ("Product-05 Here",    "Product-05 Details Here",      05.0),
+        ("Product-06 Here",   "Product-06 Details Here",     400.0),
+        ("Product-07 Here",  "Product-07 Details Here",    999.0),
+        ("Product-08 Here",   "Product-08 Details Here", 1400.0),
+        ("Product-09 Here",   "Product-09 Details Here",   200.0),
+        ("Product-10 Here",  "Product-10 Details Here",  700.0),
+        ("Product-11 Here", "Product-11 Details Here", 1800.0),
     ]
 
     first_id = await next_id("products", len(catalog))
