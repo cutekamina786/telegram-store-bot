@@ -57,13 +57,13 @@ except ValueError:
 # UPI_ID here is only the FIRST-RUN default. The owner can change it any time
 # from Telegram with:  /Nupi new@upi   (stored in MongoDB, no restart needed).
 
-UPI_ID: str = os.environ.get("UPI_ID", "7737738718@fam")
+UPI_ID: str = os.environ.get("UPI_ID", "8290419460.wallet@phonepe")
 
 # --- Display Settings ---
 
 CURRENCY_SYMBOL: str = os.environ.get("CURRENCY_SYMBOL", "₹")
-BOT_NAME: str = os.environ.get("BOT_NAME", "Bro Store")
-SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "@BOTSUPPORT525")
+BOT_NAME: str = os.environ.get("BOT_NAME", "Payment Bot")
+SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "@NawaabContactBot")
 
 # --- Auto payment verification (BharatPe merchant API) ---
 # Leave the three BHARATPE_* values empty to run in manual-approval-only mode.
