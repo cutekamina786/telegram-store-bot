@@ -94,7 +94,7 @@ def welcome_text() -> str:
     return (
         "▪️" + mb("CERTIFIED SHOP") + "▪️\n\n"
         "!!" + mb("NEW COLLECTION ") + "!!\n\n"
-        "▪️" + mb("EVERY CATEGORY INCLUDES 8 GROUPS!!!")+\n\n"
+        "▪️" + mb("EVERY CATEGORY INCLUDES 8 GROUPS!!!")+"\n\n"
         "💥" + mb("BUY FULL PACKAGE AND GET 100+ DAILY NEW UPLOADED GROUPS.") + "\n\n"
         + mb("ONE TIME PAYMENT PERMANENT ACCESS") + "\n\n"
         + mb("NO EXTRA CHARGE NO EXPIRED LINKS") + "\n\n"
