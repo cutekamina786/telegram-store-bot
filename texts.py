@@ -75,8 +75,8 @@ STATUS_EMOJI = {
 STATUS_LABEL = {
     "DRAFT": "Payment not submitted", "AWAIT_UTR": "Waiting for UTR",
     "AWAIT_SS": "Waiting for screenshot", "PENDING": "Pending (owner review)",
-    "APPROVED": "Approved (key will be sent)", "DELIVERED": "Approved & delivered",
-    "REJECTED": "Rejected", "CANCELLED": "Cancelled",
+    "APPROVED": "Approved (order will be sent)", "DELIVERED": "Order Approved & delivered",
+    "REJECTED": "Order is Rejected", "CANCELLED": "Order is Cancelled",
 }
 
 
