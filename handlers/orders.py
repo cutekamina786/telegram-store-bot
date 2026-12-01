@@ -76,14 +76,14 @@ async def order_detail_callback(update: Update, context: ContextTypes.DEFAULT_TY
     if status == "DELIVERED" and order.get("delivered_key"):
         text += (
             "\n━━━━━━━━━━━━━━━━━━\n"
-            "🔑 <b>Your reward:</b>\n"
+            "🔑 <b>Here is Your reward:</b>\n"
             f"<code>{texts.esc(order['delivered_key'])}</code>\n"
             "━━━━━━━━━━━━━━━━━━\n"
-            "\n<i>Tap the key above to copy it.</i>"
+            "\n<i>Tap the link above to copy it.</i>"
         )
     elif status == "REJECTED":
-        text += "\nℹ️ <i>Your payment was not verified. Contact support if you believe this is an error.</i>"
+        text += "\nℹ️ <i>Your payment was not verified. Contact support if you believe this is an mistake.</i>"
     elif status == "PENDING":
-        text += "\n⏳ <i>The owner is checking your payment. Please wait.</i>"
+        text += "\n⏳ <i>The owner is checking your payment. Please wait...</i>"
 
     await query.edit_message_text(text, parse_mode="HTML", reply_markup=back)
