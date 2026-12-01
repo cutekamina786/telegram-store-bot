@@ -233,3 +233,16 @@ telegram-store-bot/
 ## 📄 License
 
 This project is for personal/commercial use. Customize it freely for your store!
+
+---
+
+## 🆕 v2 Upgrade Notes
+
+**Purchase flow:** `/start` → tap product → payment page (QR + UPI ID + Order ID) → **I Have Paid** → send **UTR** (auto-verified, 2 tries) → send **screenshot** →
+`Auto Verify: Yes ✅` = instant delivery, `No ❌` = owner gets forwarded UTR + screenshot with Approval ✅ / Reject ❌.
+
+**Auto verify** uses the BharatPe merchant API (`BHARATPE_*` env vars). It can only see payments received on your BharatPe merchant QR/UPI. Without it, all orders use manual approval.
+
+**Owner commands:** `/adminhelp` lists everything: `/status ID`, `/approval ID`, `/Nupi`, `/Nqr`, `/Addproduct Name | Price`, `/RemoveProduct ID`, `/Setprice`, `/Rename`, `/addkeys ID`, `/sendkey`, `/orders`, `/stats`.
+
+**Adding a product:** `/Addproduct King Mod — 3 Day | 450` → bot gives a Product ID → `/addkeys PRODUCT_ID` and send keys one per line.

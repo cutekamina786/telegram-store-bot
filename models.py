@@ -1,26 +1,42 @@
 """
-Async query / mutation functions for the Telegram Digital Store Bot.
+Async query / mutation functions for the Telegram Digital Store Bot (MongoDB).
 
-Uses MongoDB (PyMongo async client). Function names, arguments and returned
-dict shapes are identical to the old PostgreSQL version, so the handlers
-need no changes.
+Order statuses
+--------------
+DRAFT      payment page opened, user has not tapped "I Have Paid" yet
+AWAIT_UTR  waiting for the user's UTR / transaction ID
+AWAIT_SS   waiting for the payment screenshot
+PENDING    waiting for the OWNER's manual approval
+APPROVED   payment accepted (key not delivered yet - e.g. out of stock)
+DELIVERED  payment accepted and key delivered
+REJECTED   rejected by the owner
+CANCELLED  cancelled by the user / replaced by a newer order
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from pymongo import ASCENDING, DESCENDING
+from pymongo import ASCENDING, DESCENDING, ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from database import get_db, next_id
+from ids import gen_order_code, gen_product_code
+import config
 
-# Never return Mongo's internal _id — the bot uses its own integer `id`.
 _NO_OID = {"_id": 0}
+
+OPEN_STATUSES = ("DRAFT", "AWAIT_UTR", "AWAIT_SS")
+HIDDEN_FROM_USER = ("DRAFT", "CANCELLED")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 def _key_doc(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """Add a `value` alias for `key_value` (admin.py reads key_record["value"])."""
+    """Add a `value` alias for `key_value`."""
     if doc is None:
         return None
     doc["value"] = doc.get("key_value")
@@ -28,18 +44,63 @@ def _key_doc(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 async def _with_product_names(orders: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Attach `product_name` to each order (replaces the old SQL LEFT JOIN)."""
-    if not orders:
+    """Attach `product_name` to orders that do not carry a name snapshot."""
+    missing = [o for o in orders if not o.get("product_name")]
+    if not missing:
         return orders
     db = await get_db()
-    ids = list({o["product_id"] for o in orders if o.get("product_id") is not None})
+    ids = list({o["product_id"] for o in missing if o.get("product_id") is not None})
     names: Dict[int, str] = {}
     if ids:
         async for p in db.products.find({"id": {"$in": ids}}, {"_id": 0, "id": 1, "name": 1}):
             names[p["id"]] = p["name"]
-    for o in orders:
-        o["product_name"] = names.get(o.get("product_id"))
+    for o in missing:
+        o["product_name"] = names.get(o.get("product_id"), "Unknown")
     return orders
+
+
+# ---------------------------------------------------------------------------
+# Settings (UPI id, QR image, ...) — changeable at runtime, no restart needed
+# ---------------------------------------------------------------------------
+
+async def get_setting(key: str, default: Any = None) -> Any:
+    db = await get_db()
+    doc = await db.settings.find_one({"_id": key})
+    if doc and "value" in doc:
+        return doc["value"]
+    return default
+
+
+async def set_setting(key: str, value: Any) -> None:
+    db = await get_db()
+    await db.settings.update_one({"_id": key}, {"$set": {"value": value}}, upsert=True)
+
+
+async def get_upi_id() -> str:
+    return await get_setting("upi_id", config.UPI_ID)
+
+
+async def save_qr(data: bytes, mime: str, source: str) -> None:
+    db = await get_db()
+    await db.settings.update_one(
+        {"_id": "qr_image"},
+        {"$set": {"data": data, "mime": mime, "source": source, "updated_at": _now()}},
+        upsert=True,
+    )
+
+
+async def get_qr() -> Optional[Dict[str, Any]]:
+    db = await get_db()
+    doc = await db.settings.find_one({"_id": "qr_image"})
+    if not doc or not doc.get("data"):
+        return None
+    return {"data": bytes(doc["data"]), "mime": doc.get("mime"),
+            "source": doc.get("source"), "updated_at": doc.get("updated_at")}
+
+
+async def delete_qr() -> None:
+    db = await get_db()
+    await db.settings.delete_one({"_id": "qr_image"})
 
 
 # ---------------------------------------------------------------------------
@@ -47,35 +108,107 @@ async def _with_product_names(orders: List[Dict[str, Any]]) -> List[Dict[str, An
 # ---------------------------------------------------------------------------
 
 async def get_categories() -> List[Dict[str, Any]]:
-    """Return all active categories."""
     db = await get_db()
     cursor = db.categories.find({"is_active": True}, _NO_OID).sort("id", ASCENDING)
     return await cursor.to_list(length=None)
 
 
 async def get_category(category_id: int) -> Optional[Dict[str, Any]]:
-    """Return a single category by id, or None."""
     db = await get_db()
     return await db.categories.find_one({"id": category_id}, _NO_OID)
+
+
+async def add_category(name: str, description: str, emoji: str) -> int:
+    db = await get_db()
+    category_id = await next_id("categories")
+    await db.categories.insert_one({
+        "id": category_id, "name": name, "description": description,
+        "emoji": emoji, "is_active": True, "created_at": _now(),
+    })
+    return category_id
+
+
+async def _default_category_id() -> int:
+    """Category used by /Addproduct (the first active one; created if none exists)."""
+    cats = await get_categories()
+    if cats:
+        return cats[0]["id"]
+    return await add_category("🎯 BGMI Mods", "BGMI mod keys", "🎯")
 
 
 # ---------------------------------------------------------------------------
 # Products
 # ---------------------------------------------------------------------------
 
+async def get_active_products() -> List[Dict[str, Any]]:
+    """All active products, in display order (newest added = top)."""
+    db = await get_db()
+    cursor = db.products.find({"is_active": True}, _NO_OID).sort(
+        [("position", ASCENDING), ("id", ASCENDING)]
+    )
+    return await cursor.to_list(length=None)
+
+
 async def get_products_by_category(category_id: int) -> List[Dict[str, Any]]:
-    """Return all active products in a category."""
     db = await get_db()
     cursor = db.products.find(
         {"category_id": category_id, "is_active": True}, _NO_OID
-    ).sort("id", ASCENDING)
+    ).sort([("position", ASCENDING), ("id", ASCENDING)])
     return await cursor.to_list(length=None)
 
 
 async def get_product(product_id: int) -> Optional[Dict[str, Any]]:
-    """Return a single product by id, or None."""
     db = await get_db()
     return await db.products.find_one({"id": product_id}, _NO_OID)
+
+
+async def get_product_by_ref(ref: str) -> Optional[Dict[str, Any]]:
+    """Find a product by its random product ID (K7M2Q) or by its numeric id."""
+    ref = (ref or "").strip().lstrip("#")
+    if not ref:
+        return None
+    db = await get_db()
+    if ref.isdigit():
+        return await db.products.find_one({"id": int(ref)}, _NO_OID)
+    return await db.products.find_one({"code": ref.upper()}, _NO_OID)
+
+
+async def add_product(name: str, price: float, description: str = "",
+                      category_id: Optional[int] = None) -> Dict[str, Any]:
+    """Create a product (auto-generated ID) and put it at the TOP of the list."""
+    db = await get_db()
+    if category_id is None:
+        category_id = await _default_category_id()
+    product_id = await next_id("products")
+
+    first = await db.products.find_one({}, {"_id": 0, "position": 1},
+                                       sort=[("position", ASCENDING)])
+    position = (first.get("position", 0) - 1) if first and first.get("position") is not None else 1
+
+    while True:
+        code = gen_product_code()
+        doc = {
+            "id": product_id, "code": code, "position": position,
+            "category_id": category_id, "name": name, "description": description,
+            "price": price, "currency": "INR", "is_active": True, "created_at": _now(),
+        }
+        try:
+            await db.products.insert_one(doc)
+            break
+        except DuplicateKeyError:
+            continue
+    doc.pop("_id", None)
+    return doc
+
+
+async def update_product(product_id: int, fields: Dict[str, Any]) -> None:
+    db = await get_db()
+    await db.products.update_one({"id": product_id}, {"$set": fields})
+
+
+async def remove_product(product_id: int) -> None:
+    """Soft-delete: hidden from the store, old orders keep working."""
+    await update_product(product_id, {"is_active": False, "removed_at": _now()})
 
 
 # ---------------------------------------------------------------------------
@@ -83,54 +216,47 @@ async def get_product(product_id: int) -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 async def get_stock_count(product_id: int) -> int:
-    """Return the number of unsold keys available for a product."""
     db = await get_db()
-    count = await db.digital_keys.count_documents(
-        {"product_id": product_id, "is_sold": False}
-    )
-    return count or 0
+    return await db.digital_keys.count_documents({"product_id": product_id, "is_sold": False}) or 0
 
 
-async def get_available_key(product_id: int) -> Optional[Dict[str, Any]]:
-    """Return the first unsold key for a product, or None."""
+async def get_stock_counts() -> Dict[int, int]:
+    """Unsold key count for every product in ONE query."""
     db = await get_db()
-    doc = await db.digital_keys.find_one(
+    cursor = await db.digital_keys.aggregate([
+        {"$match": {"is_sold": False}},
+        {"$group": {"_id": "$product_id", "n": {"$sum": 1}}},
+    ])
+    rows = await cursor.to_list(length=None)
+    return {r["_id"]: r["n"] for r in rows}
+
+
+async def claim_available_key(product_id: int, order_id: int) -> Optional[Dict[str, Any]]:
+    """
+    Atomically take the first unsold key for a product (two orders can never
+    receive the same key). Returns the key document or None.
+    """
+    db = await get_db()
+    doc = await db.digital_keys.find_one_and_update(
         {"product_id": product_id, "is_sold": False},
-        _NO_OID,
+        {"$set": {"is_sold": True, "order_id": order_id, "sold_at": _now()}},
         sort=[("id", ASCENDING)],
+        return_document=ReturnDocument.AFTER,
+        projection=_NO_OID,
     )
     return _key_doc(doc)
 
 
-async def mark_key_sold(key_id: int, order_id: int) -> None:
-    """Mark a digital key as sold and record the timestamp."""
-    db = await get_db()
-    now = datetime.now(timezone.utc)
-    await db.digital_keys.update_one(
-        {"id": key_id},
-        {"$set": {"is_sold": True, "order_id": order_id, "sold_at": now}},
-    )
-
-
 async def add_digital_keys(product_id: int, keys_list: List[str]) -> int:
-    """Bulk-insert digital keys for a product. Return the count added."""
     clean_keys = [k.strip() for k in keys_list if k.strip()]
     if not clean_keys:
         return 0
-
     db = await get_db()
-    now = datetime.now(timezone.utc)
+    now = _now()
     first_id = await next_id("digital_keys", len(clean_keys))
     docs = [
-        {
-            "id": first_id + i,
-            "product_id": product_id,
-            "key_value": key,
-            "is_sold": False,
-            "order_id": None,
-            "added_at": now,
-            "sold_at": None,
-        }
+        {"id": first_id + i, "product_id": product_id, "key_value": key,
+         "is_sold": False, "order_id": None, "added_at": now, "sold_at": None}
         for i, key in enumerate(clean_keys)
     ]
     await db.digital_keys.insert_many(docs)
@@ -141,38 +267,47 @@ async def add_digital_keys(product_id: int, keys_list: List[str]) -> int:
 # Orders
 # ---------------------------------------------------------------------------
 
-async def create_order(
-    user_id: int,
-    username: Optional[str],
-    first_name: Optional[str],
-    product_id: int,
-    quantity: int,
-    total_price: float,
-    payment_proof_file_id: Optional[str],
-) -> int:
-    """Create a new order and return its id."""
+async def create_draft_order(user_id: int, username: Optional[str],
+                             first_name: Optional[str], product: Dict[str, Any]) -> Dict[str, Any]:
+    """Create a new order (status DRAFT) with a random 7-char order ID."""
     db = await get_db()
     order_id = await next_id("orders")
-    now = datetime.now(timezone.utc)
-    await db.orders.insert_one({
-        "id": order_id,
-        "user_id": user_id,
-        "username": username,
-        "first_name": first_name,
-        "product_id": product_id,
-        "quantity": quantity,
-        "total_price": total_price,
-        "status": "PENDING",
-        "payment_proof_file_id": payment_proof_file_id,
-        "delivered_key": None,
-        "created_at": now,
-        "updated_at": now,
-    })
-    return order_id
+    now = _now()
+    while True:
+        doc = {
+            "id": order_id,
+            "order_code": gen_order_code(),
+            "user_id": user_id,
+            "username": username,
+            "first_name": first_name,
+            "product_id": product["id"],
+            "product_code": product.get("code"),
+            "product_name": product["name"],
+            "quantity": 1,
+            "total_price": product["price"],
+            "status": "DRAFT",
+            "auto_verified": False,
+            "utr": None,
+            "utr_attempts": 0,
+            "utr_format_errors": 0,
+            "utr_history": [],
+            "payment_proof_file_id": None,
+            "delivered_key": None,
+            "owner_actions": 0,
+            "final_locked": False,
+            "created_at": now,
+            "updated_at": now,
+        }
+        try:
+            await db.orders.insert_one(doc)
+            break
+        except DuplicateKeyError:
+            continue
+    doc.pop("_id", None)
+    return doc
 
 
 async def get_order(order_id: int) -> Optional[Dict[str, Any]]:
-    """Return a single order with the product name joined in."""
     db = await get_db()
     order = await db.orders.find_one({"id": order_id}, _NO_OID)
     if not order:
@@ -180,56 +315,131 @@ async def get_order(order_id: int) -> Optional[Dict[str, Any]]:
     return (await _with_product_names([order]))[0]
 
 
-async def get_user_orders(user_id: int) -> List[Dict[str, Any]]:
-    """Return all orders for a user with product names, newest first."""
+async def get_order_by_code(code: str) -> Optional[Dict[str, Any]]:
     db = await get_db()
-    cursor = db.orders.find({"user_id": user_id}, _NO_OID).sort(
-        [("created_at", DESCENDING), ("id", DESCENDING)]
+    order = await db.orders.find_one({"order_code": (code or "").strip().upper()}, _NO_OID)
+    if not order:
+        return None
+    return (await _with_product_names([order]))[0]
+
+
+async def get_order_by_ref(ref: str) -> Optional[Dict[str, Any]]:
+    """Find an order by its order ID (K7MX2QA) or by the old numeric order number (12 / #12)."""
+    ref = (ref or "").strip().lstrip("#")
+    if not ref:
+        return None
+    if ref.isdigit():
+        return await get_order(int(ref))
+    return await get_order_by_code(ref)
+
+
+async def update_order(code: str, set_fields: Optional[Dict[str, Any]] = None,
+                       push: Optional[Dict[str, Any]] = None,
+                       inc: Optional[Dict[str, int]] = None) -> None:
+    db = await get_db()
+    update: Dict[str, Any] = {"$set": dict(set_fields or {})}
+    update["$set"]["updated_at"] = _now()
+    if push:
+        update["$push"] = push
+    if inc:
+        update["$inc"] = inc
+    await db.orders.update_one({"order_code": code}, update)
+
+
+async def transition_order(code: str, from_statuses: Iterable[str], set_fields: Dict[str, Any],
+                           extra_filter: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """
+    Atomic compare-and-set on the order status. Returns the UPDATED order, or
+    None if the order was not in one of `from_statuses` (or extra_filter failed).
+    This is what makes "approve only once" safe even with double-taps.
+    """
+    db = await get_db()
+    flt: Dict[str, Any] = {"order_code": code, "status": {"$in": list(from_statuses)}}
+    if extra_filter:
+        flt.update(extra_filter)
+    fields = dict(set_fields)
+    fields["updated_at"] = _now()
+    return await db.orders.find_one_and_update(
+        flt, {"$set": fields}, return_document=ReturnDocument.AFTER, projection=_NO_OID
     )
+
+
+async def get_user_active_order(user_id: int) -> Optional[Dict[str, Any]]:
+    """The order the user is currently submitting proof for (AWAIT_UTR / AWAIT_SS)."""
+    db = await get_db()
+    return await db.orders.find_one(
+        {"user_id": user_id, "status": {"$in": ["AWAIT_UTR", "AWAIT_SS"]}},
+        _NO_OID, sort=[("id", DESCENDING)],
+    )
+
+
+async def cancel_user_open_orders(user_id: int) -> int:
+    """Cancel every unfinished order of a user (a new product was opened)."""
+    db = await get_db()
+    res = await db.orders.update_many(
+        {"user_id": user_id, "status": {"$in": list(OPEN_STATUSES)}},
+        {"$set": {"status": "CANCELLED", "cancelled_at": _now(), "updated_at": _now()}},
+    )
+    return res.modified_count
+
+
+async def get_user_orders(user_id: int) -> List[Dict[str, Any]]:
+    db = await get_db()
+    cursor = db.orders.find(
+        {"user_id": user_id, "status": {"$nin": list(HIDDEN_FROM_USER)}}, _NO_OID
+    ).sort([("created_at", DESCENDING), ("id", DESCENDING)])
     orders = await cursor.to_list(length=None)
     return await _with_product_names(orders)
 
 
-async def update_order_status(order_id: int, status: str) -> None:
-    """Update the status of an order and refresh updated_at."""
+async def set_order_delivered_key(order_id: int, key_value: str) -> None:
     db = await get_db()
-    now = datetime.now(timezone.utc)
     await db.orders.update_one(
-        {"id": order_id},
-        {"$set": {"status": status, "updated_at": now}},
+        {"id": order_id}, {"$set": {"delivered_key": key_value, "updated_at": _now()}}
     )
 
 
-async def set_order_delivered_key(order_id: int, key_value: str) -> None:
-    """Record the delivered key on the order."""
+async def update_order_status(order_id: int, status: str) -> None:
     db = await get_db()
-    now = datetime.now(timezone.utc)
     await db.orders.update_one(
-        {"id": order_id},
-        {"$set": {"delivered_key": key_value, "updated_at": now}},
+        {"id": order_id}, {"$set": {"status": status, "updated_at": _now()}}
     )
 
 
 async def get_pending_orders() -> List[Dict[str, Any]]:
-    """Return all orders with PENDING status, with product names."""
     db = await get_db()
     cursor = db.orders.find({"status": "PENDING"}, _NO_OID).sort(
         [("created_at", ASCENDING), ("id", ASCENDING)]
     )
-    orders = await cursor.to_list(length=None)
-    return await _with_product_names(orders)
+    return await _with_product_names(await cursor.to_list(length=None))
+
+
+async def get_waiting_key_orders(product_id: int) -> List[Dict[str, Any]]:
+    """APPROVED orders still waiting for a key (product was out of stock)."""
+    db = await get_db()
+    cursor = db.orders.find(
+        {"product_id": product_id, "status": "APPROVED", "delivered_key": None}, _NO_OID
+    ).sort("id", ASCENDING)
+    return await cursor.to_list(length=None)
+
+
+async def count_open_orders_for_product(product_id: int) -> int:
+    db = await get_db()
+    return await db.orders.count_documents(
+        {"product_id": product_id, "status": {"$in": ["AWAIT_UTR", "AWAIT_SS", "PENDING"]}}
+    )
 
 
 async def get_order_stats() -> Dict[str, Any]:
-    """
-    Return aggregate order statistics:
-    total_orders, pending_count, approved_count, delivered_count, total_revenue.
-    """
     db = await get_db()
-    total_orders = await db.orders.count_documents({})
+    total_orders = await db.orders.count_documents({"status": {"$nin": ["DRAFT", "CANCELLED"]}})
     pending_count = await db.orders.count_documents({"status": "PENDING"})
     approved_count = await db.orders.count_documents({"status": "APPROVED"})
     delivered_count = await db.orders.count_documents({"status": "DELIVERED"})
+    rejected_count = await db.orders.count_documents({"status": "REJECTED"})
+    auto_count = await db.orders.count_documents(
+        {"auto_verified": True, "status": {"$in": ["APPROVED", "DELIVERED"]}}
+    )
 
     cursor = await db.orders.aggregate([
         {"$match": {"status": "DELIVERED"}},
@@ -239,50 +449,33 @@ async def get_order_stats() -> Dict[str, Any]:
     total_revenue = result[0]["total"] if result else 0
 
     return {
-        "total_orders": total_orders,
-        "pending_count": pending_count,
-        "approved_count": approved_count,
-        "delivered_count": delivered_count,
+        "total_orders": total_orders, "pending_count": pending_count,
+        "approved_count": approved_count, "delivered_count": delivered_count,
+        "rejected_count": rejected_count, "auto_count": auto_count,
         "total_revenue": float(total_revenue or 0),
     }
 
 
 # ---------------------------------------------------------------------------
-# Admin helpers – add new products / categories
+# UTR claims — one UTR can pay for ONE order only (anti-fraud)
 # ---------------------------------------------------------------------------
 
-async def add_product(
-    category_id: int,
-    name: str,
-    description: str,
-    price: float,
-) -> int:
-    """Insert a new product and return its id."""
+async def claim_utr(utr: str, order_code: str) -> Tuple[bool, Optional[str]]:
+    """
+    Reserve a UTR for an order. Returns (True, None) if the UTR is now owned by
+    this order, or (False, other_order_code) if another order already used it.
+    """
     db = await get_db()
-    product_id = await next_id("products")
-    await db.products.insert_one({
-        "id": product_id,
-        "category_id": category_id,
-        "name": name,
-        "description": description,
-        "price": price,
-        "currency": "INR",
-        "is_active": True,
-        "created_at": datetime.now(timezone.utc),
-    })
-    return product_id
+    try:
+        await db.utr_claims.insert_one({"_id": utr, "order_code": order_code, "at": _now()})
+        return True, None
+    except DuplicateKeyError:
+        doc = await db.utr_claims.find_one({"_id": utr})
+        owner = doc.get("order_code") if doc else None
+        return owner == order_code, owner
 
 
-async def add_category(name: str, description: str, emoji: str) -> int:
-    """Insert a new category and return its id."""
+async def get_utr_owner(utr: str) -> Optional[str]:
     db = await get_db()
-    category_id = await next_id("categories")
-    await db.categories.insert_one({
-        "id": category_id,
-        "name": name,
-        "description": description,
-        "emoji": emoji,
-        "is_active": True,
-        "created_at": datetime.now(timezone.utc),
-    })
-    return category_id
+    doc = await db.utr_claims.find_one({"_id": utr})
+    return doc.get("order_code") if doc else None

@@ -4,15 +4,15 @@ Telegram Digital Store Bot — Main Entry Point
 Initializes the database, registers all handlers, and starts polling.
 """
 
-import asyncio
 import logging
-import sys
 import os
+import sys
 
 # Ensure project root is on the path so handler imports work
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from telegram import Update
+from telegram import BotCommand, BotCommandScopeChat, Update
+from telegram.error import TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -21,27 +21,12 @@ from telegram.ext import (
     filters,
 )
 
+import verifier
 from config import BOT_TOKEN, ADMIN_CHAT_ID
-from database import init_db, seed_data
+from database import init_db, seed_data, migrate_data
 from keep_alive import keep_alive
 
-# Handlers
-from handlers.start import start_command, main_menu_callback, support_callback
-from handlers.browse import browse_callback, platform_callback, category_callback, product_callback
-from handlers.cart import buy_callback, confirm_buy_callback
-from handlers.payment import payment_proof_handler
-from handlers.orders import my_orders_callback, order_detail_callback, my_orders_command
-from handlers.admin import (
-    approve_callback,
-    reject_callback,
-    sendkey_command,
-    addkeys_command,
-    addkeys_text_handler,
-    addproduct_command,
-    addcategory_command,
-    stats_command,
-    pending_orders_command,
-)
+from handlers import admin, browse, cart, orders, router, start
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 
@@ -50,86 +35,125 @@ logging.basicConfig(
     level=logging.INFO,
 )
 logger = logging.getLogger(__name__)
-
-# Silence noisy httpx logs from python-telegram-bot
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
-# ── Post-init hook (runs after app.initialize) ──────────────────────────────
+# ── Post-init hook ───────────────────────────────────────────────────────────
 
 async def post_init(application: Application) -> None:
-    """Initialize the database and seed example data on first run."""
+    """Initialize the database, upgrade old data, publish the command menus."""
     await init_db()
     await seed_data()
-    logger.info("Database initialized and seeded.")
-    logger.info(f"Admin chat ID: {ADMIN_CHAT_ID}")
-    logger.info("Bot is starting...")
+    await migrate_data()
+    logger.info("Database initialized.")
+    logger.info("Admin chat ID: %s | Auto-verify: %s", ADMIN_CHAT_ID, verifier.is_enabled())
+
+    try:
+        await application.bot.set_my_commands([
+            BotCommand("start", "Open the store"),
+            BotCommand("help", "How to buy"),
+            BotCommand("myorders", "My orders"),
+        ])
+        await application.bot.set_my_commands(
+            [
+                BotCommand("start", "Open the store"),
+                BotCommand("help", "How to buy"),
+                BotCommand("myorders", "My orders"),
+                BotCommand("adminhelp", "Owner commands"),
+                BotCommand("orders", "Orders waiting for approval"),
+                BotCommand("status", "Order status: /status ORDER_ID"),
+                BotCommand("approval", "Final decision: /approval ORDER_ID"),
+                BotCommand("stats", "Sales dashboard"),
+            ],
+            scope=BotCommandScopeChat(ADMIN_CHAT_ID),
+        )
+    except TelegramError as exc:  # the owner must have pressed /start once
+        logger.warning("Could not set command menu: %s", exc)
 
 
 # ── Main ────────────────────────────────────────────────────────────────────
 
 def main() -> None:
-    """Build the application, register handlers, and run the bot."""
-
-    # Open the web port first so Render's port scan succeeds immediately
-    keep_alive()
+    keep_alive()  # open the web port first so Render's port scan succeeds
 
     application = (
         Application.builder()
         .token(BOT_TOKEN)
         .post_init(post_init)
+        .concurrent_updates(True)   # auto-verification waits a few seconds; don't block other users
         .build()
     )
 
-    # ── Command handlers ────────────────────────────────────────────────
-    application.add_handler(CommandHandler("start", start_command))
-    application.add_handler(CommandHandler("myorders", my_orders_command))
-    application.add_handler(CommandHandler("sendkey", sendkey_command))
-    application.add_handler(CommandHandler("addkeys", addkeys_command))
-    application.add_handler(CommandHandler("addproduct", addproduct_command))
-    application.add_handler(CommandHandler("addcategory", addcategory_command))
-    application.add_handler(CommandHandler("stats", stats_command))
-    application.add_handler(CommandHandler("orders", pending_orders_command))
+    private = filters.ChatType.PRIVATE
 
-    # ── Callback query handlers (inline button presses) ─────────────────
-    # Order matters: more specific patterns first.
+    # ── Customer commands ───────────────────────────────────────────────
+    application.add_handler(CommandHandler("start", start.start_command, filters=private))
+    application.add_handler(CommandHandler("help", start.help_command, filters=private))
+    application.add_handler(CommandHandler("myorders", orders.my_orders_command, filters=private))
 
-    # Navigation
-    application.add_handler(CallbackQueryHandler(main_menu_callback, pattern=r"^menu_main$"))
-    application.add_handler(CallbackQueryHandler(support_callback, pattern=r"^support$"))
-    application.add_handler(CallbackQueryHandler(browse_callback, pattern=r"^browse$"))
+    # ── Owner commands (case-insensitive: /Nupi == /nupi) ───────────────
+    application.add_handler(CommandHandler("adminhelp", _adminhelp, filters=private))
+    application.add_handler(CommandHandler("status", admin.status_command, filters=private))
+    application.add_handler(CommandHandler("approval", admin.approval_command, filters=private))
+    application.add_handler(CommandHandler("orders", admin.pending_orders_command, filters=private))
+    application.add_handler(CommandHandler("stats", admin.stats_command, filters=private))
+    application.add_handler(CommandHandler("sendkey", admin.sendkey_command, filters=private))
+    application.add_handler(CommandHandler("addkeys", admin.addkeys_command, filters=private))
+    application.add_handler(CommandHandler("addproduct", admin.addproduct_command, filters=private))
+    application.add_handler(CommandHandler("removeproduct", admin.removeproduct_command, filters=private))
+    application.add_handler(CommandHandler("setprice", admin.setprice_command, filters=private))
+    application.add_handler(CommandHandler("rename", admin.rename_command, filters=private))
+    application.add_handler(CommandHandler("addcategory", admin.addcategory_command, filters=private))
+    application.add_handler(CommandHandler("nupi", admin.nupi_command, filters=private))
+    application.add_handler(CommandHandler("nqr", admin.nqr_command, filters=private))
+    application.add_handler(CommandHandler("cancel", admin.cancel_command, filters=private))
 
-    # Browsing
-    application.add_handler(CallbackQueryHandler(platform_callback, pattern=r"^platform_(android|ios)$"))
-    application.add_handler(CallbackQueryHandler(category_callback, pattern=r"^cat_\d+$"))
-    application.add_handler(CallbackQueryHandler(product_callback, pattern=r"^prod_\d+$"))
+    # ── Callback buttons ────────────────────────────────────────────────
+    # Navigation (old Browse / platform / category buttons also open the product list)
+    application.add_handler(CallbackQueryHandler(start.main_menu_callback,
+                                                 pattern=r"^(menu_main|browse|platform_(android|ios)|cat_\d+)$"))
+    application.add_handler(CallbackQueryHandler(start.support_callback, pattern=r"^support$"))
+    application.add_handler(CallbackQueryHandler(start.noop_callback, pattern=r"^noop$"))
 
     # Purchase flow
-    application.add_handler(CallbackQueryHandler(buy_callback, pattern=r"^buy_\d+$"))
-    application.add_handler(CallbackQueryHandler(confirm_buy_callback, pattern=r"^confirm_buy_\d+$"))
+    application.add_handler(CallbackQueryHandler(browse.product_callback, pattern=r"^prod_\d+$"))
+    application.add_handler(CallbackQueryHandler(cart.paid_callback, pattern=r"^paid_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(cart.cancel_callback, pattern=r"^cancel_[A-Za-z0-9]+$"))
 
     # Orders
-    application.add_handler(CallbackQueryHandler(my_orders_callback, pattern=r"^myorders$"))
-    application.add_handler(CallbackQueryHandler(order_detail_callback, pattern=r"^order_\d+$"))
+    application.add_handler(CallbackQueryHandler(orders.my_orders_callback, pattern=r"^myorders$"))
+    application.add_handler(CallbackQueryHandler(orders.order_detail_callback, pattern=r"^order_[A-Za-z0-9]+$"))
 
-    # Admin actions
-    application.add_handler(CallbackQueryHandler(approve_callback, pattern=r"^approve_\d+$"))
-    application.add_handler(CallbackQueryHandler(reject_callback, pattern=r"^reject_\d+$"))
+    # Owner buttons
+    application.add_handler(CallbackQueryHandler(admin.approve_callback, pattern=r"^approve_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(admin.reject_callback, pattern=r"^reject_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(admin.approval_confirm_callback, pattern=r"^apc_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(admin.reject_confirm_callback, pattern=r"^rjc_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(admin.remove_yes_callback, pattern=r"^rmy_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(admin.remove_no_callback, pattern=r"^rmn_[A-Za-z0-9]+$"))
 
-    # ── Message handlers ────────────────────────────────────────────────
-    # Payment proof (photos & documents) — must come before the text handler
+    # Anything else = a button from a very old message
+    application.add_handler(CallbackQueryHandler(start.expired_callback))
+
+    # ── Messages ────────────────────────────────────────────────────────
     application.add_handler(
-        MessageHandler(filters.PHOTO | filters.Document.ALL, payment_proof_handler)
+        MessageHandler(private & filters.TEXT & ~filters.COMMAND, router.text_router)
+    )
+    application.add_handler(
+        MessageHandler(private & ~filters.TEXT & ~filters.COMMAND & ~filters.StatusUpdate.ALL,
+                       router.media_router)
     )
 
-    # Admin key-adding text handler (text from admin when in add-keys mode)
-    application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, addkeys_text_handler)
-    )
-
-    # ── Start polling ───────────────────────────────────────────────────
     logger.info("🚀 Bot started! Press Ctrl+C to stop.")
     application.run_polling(allowed_updates=Update.ALL_TYPES)
+
+
+async def _adminhelp(update, context) -> None:
+    import texts
+    if update.effective_user.id != ADMIN_CHAT_ID:
+        await admin._deny(update)
+        return
+    await update.message.reply_text(texts.admin_help_text(), parse_mode="HTML")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ from pymongo import AsyncMongoClient, ASCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
 from config import MONGODB_URI, MONGODB_DB
+from ids import gen_order_code, gen_product_code
 
 # Global client / database handles (created lazily inside the running event loop)
 _client: AsyncMongoClient | None = None
@@ -68,12 +69,30 @@ async def init_db() -> None:
     await db.orders.create_index([("id", ASCENDING)], unique=True)
     await db.orders.create_index([("user_id", ASCENDING)])
     await db.orders.create_index([("status", ASCENDING)])
+    # Random 7-char order IDs / 5-char product IDs (partial index: old docs without a code are fine)
+    await db.orders.create_index(
+        [("order_code", ASCENDING)], unique=True,
+        partialFilterExpression={"order_code": {"$type": "string"}},
+    )
+    await db.products.create_index(
+        [("code", ASCENDING)], unique=True,
+        partialFilterExpression={"code": {"$type": "string"}},
+    )
+    await db.orders.create_index([("utr", ASCENDING)])
+
+
+async def _unique_code(coll, field: str, gen) -> str:
+    """Generate a random code that is not used yet in `coll`."""
+    while True:
+        code = gen()
+        if await coll.count_documents({field: code}, limit=1) == 0:
+            return code
 
 
 async def seed_data() -> None:
     """
-    Insert BGMI product catalog (Android + iOS) ONLY when the categories
-    collection is empty (first run).
+    Insert the BGMI product catalog ONLY when the categories collection is
+    empty (first run). The catalog is one flat list (no Android / iOS split).
     """
     db = await get_db()
     if await db.categories.count_documents({}, limit=1) > 0:
@@ -81,24 +100,13 @@ async def seed_data() -> None:
 
     now = datetime.now(timezone.utc)
 
-    # --- Categories (one per platform) ---
-    android_id = await next_id("categories", 2)
-    ios_id = android_id + 1
-    await db.categories.insert_many([
-        {
-            "id": android_id, "name": "📱 BGMI Android",
-            "description": "BGMI mod keys for Android devices",
-            "emoji": "📱", "is_active": True, "created_at": now,
-        },
-        {
-            "id": ios_id, "name": "🍎 BGMI iOS",
-            "description": "BGMI mod keys for iOS devices",
-            "emoji": "🍎", "is_active": True, "created_at": now,
-        },
-    ])
+    cat_id = await next_id("categories")
+    await db.categories.insert_one({
+        "id": cat_id, "name": "🎯 BGMI Mods",
+        "description": "BGMI mod keys",
+        "emoji": "🎯", "is_active": True, "created_at": now,
+    })
 
-    # --- Products ---
-    # Same catalog for both platforms: (name, description, price)
     catalog = [
         ("MARS Loader — 1 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 1 Day access",    80.0),
         ("MARS Loader — 3 Day",   "Cheap ESP + Aimbot • Anti-cheat bypass • Auto-update on patch • Full ESP suite • 3 Day access",   200.0),
@@ -113,16 +121,19 @@ async def seed_data() -> None:
         ("King Mod — 1 Month", "Premium Skins + Kill Message + ESP + Aimbot • Custom kill messages • Premium weapon skins • 360° ESP • 1 Month access", 1800.0),
     ]
 
-    # Android products first (in order), then iOS products (in order)
-    rows: List[tuple] = [(android_id, *item) for item in catalog] + \
-                        [(ios_id, *item) for item in catalog]
-
-    first_id = await next_id("products", len(rows))
+    first_id = await next_id("products", len(catalog))
     docs = []
-    for offset, (category_id, name, description, price) in enumerate(rows):
+    used_codes = set()
+    for offset, (name, description, price) in enumerate(catalog):
+        code = gen_product_code()
+        while code in used_codes:
+            code = gen_product_code()
+        used_codes.add(code)
         docs.append({
             "id": first_id + offset,
-            "category_id": category_id,
+            "code": code,
+            "position": first_id + offset,
+            "category_id": cat_id,
             "name": name,
             "description": description,
             "price": price,
@@ -131,3 +142,70 @@ async def seed_data() -> None:
             "created_at": now,
         })
     await db.products.insert_many(docs)
+
+
+async def migrate_data() -> None:
+    """
+    One-time / idempotent upgrades for databases created by the OLD bot version:
+      1. give every product a random `code` and a `position`
+      2. give every order a random 7-char `order_code`
+      3. merge the old Android / iOS duplicate catalog into one flat list
+    """
+    db = await get_db()
+
+    # 1) product codes + positions
+    products = await db.products.find(
+        {"$or": [{"code": {"$exists": False}}, {"position": {"$exists": False}}]},
+        {"_id": 0, "id": 1, "code": 1, "position": 1},
+    ).to_list(length=None)
+    for p in products:
+        upd = {}
+        if not p.get("code"):
+            upd["code"] = await _unique_code(db.products, "code", gen_product_code)
+        if p.get("position") is None:
+            upd["position"] = p["id"]
+        if upd:
+            await db.products.update_one({"id": p["id"]}, {"$set": upd})
+
+    # 2) order codes
+    orders = await db.orders.find(
+        {"order_code": {"$exists": False}}, {"_id": 0, "id": 1}
+    ).to_list(length=None)
+    for o in orders:
+        code = await _unique_code(db.orders, "order_code", gen_order_code)
+        await db.orders.update_one({"id": o["id"]}, {"$set": {"order_code": code}})
+
+    # 3) flat catalog (hide iOS duplicates that have no stock and no orders)
+    if await db.settings.find_one({"_id": "flat_catalog_migrated"}):
+        return
+    cats = await db.categories.find({}, {"_id": 0}).to_list(length=None)
+    android_ids = [c["id"] for c in cats if "android" in c["name"].lower()]
+    ios_ids = [c["id"] for c in cats if "ios" in c["name"].lower()]
+    if android_ids and ios_ids:
+        android_products = await db.products.find(
+            {"category_id": {"$in": android_ids}}, {"_id": 0, "name": 1}
+        ).to_list(length=None)
+        android_names = {p["name"] for p in android_products}
+        ios_products = await db.products.find(
+            {"category_id": {"$in": ios_ids}, "is_active": True}, {"_id": 0}
+        ).to_list(length=None)
+        for p in ios_products:
+            if p["name"] not in android_names:
+                continue
+            keys = await db.digital_keys.count_documents(
+                {"product_id": p["id"], "is_sold": False}, limit=1
+            )
+            used = await db.orders.count_documents({"product_id": p["id"]}, limit=1)
+            if keys == 0 and used == 0:
+                await db.products.update_one(
+                    {"id": p["id"]},
+                    {"$set": {"is_active": False, "hidden_reason": "ios_duplicate"}},
+                )
+            elif not p["name"].endswith("(iOS)"):
+                # has stock/orders: keep it, but make the name different from the Android one
+                await db.products.update_one(
+                    {"id": p["id"]}, {"$set": {"name": p["name"] + " (iOS)"}}
+                )
+    await db.settings.update_one(
+        {"_id": "flat_catalog_migrated"}, {"$set": {"value": True}}, upsert=True
+    )

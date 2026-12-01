@@ -2,3 +2,4 @@ python-telegram-bot==20.7
 pymongo>=4.13.0
 python-dotenv==1.0.0
 flask>=3.0.0
+qrcode[pil]>=7.4

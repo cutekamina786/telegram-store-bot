@@ -9,8 +9,6 @@ import os
 import sys
 from pathlib import Path
 
-# Try to load config.env for local development
-# On cloud platforms, env vars are set directly in the dashboard
 try:
     from dotenv import load_dotenv
     _env_path = Path(__file__).resolve().parent / "config.env"
@@ -22,21 +20,30 @@ try:
 except ImportError:
     print("INFO: python-dotenv not installed, using OS environment variables")
 
-# --- Debug: show which env vars are detected ---
-print(f"DEBUG: BOT_TOKEN present = {bool(os.environ.get('BOT_TOKEN'))}")
-print(f"DEBUG: ADMIN_CHAT_ID present = {bool(os.environ.get('ADMIN_CHAT_ID'))}")
-print(f"DEBUG: MONGODB_URI present = {bool(os.environ.get('MONGODB_URI') or os.environ.get('DATABASE_URL'))}")
-print(f"DEBUG: All env var keys = {[k for k in os.environ.keys() if k in ('BOT_TOKEN','ADMIN_CHAT_ID','MONGODB_URI','MONGODB_DB','DATABASE_URL','UPI_ID','BOT_NAME','CURRENCY_SYMBOL')]}")
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
 
 # --- Required Settings ---
 
-BOT_TOKEN: str = os.environ.get("BOT_TOKEN", "") or os.getenv("BOT_TOKEN", "")
+BOT_TOKEN: str = os.environ.get("BOT_TOKEN", "")
 if not BOT_TOKEN or BOT_TOKEN == "your_bot_token_here":
     print("ERROR: BOT_TOKEN is not set. Set it as an environment variable or in config.env.")
     sys.exit(1)
 
-_admin_chat_id_raw: str = os.environ.get("ADMIN_CHAT_ID", "") or os.getenv("ADMIN_CHAT_ID", "8909902924")
-if not _admin_chat_id_raw or _admin_chat_id_raw == "your_telegram_chat_id":
+_admin_chat_id_raw: str = os.environ.get("ADMIN_CHAT_ID", "") or "8909902924"
+if _admin_chat_id_raw == "your_telegram_chat_id":
     print("ERROR: ADMIN_CHAT_ID is not set.")
     sys.exit(1)
 
@@ -47,21 +54,37 @@ except ValueError:
     sys.exit(1)
 
 # --- Payment Details ---
+# UPI_ID here is only the FIRST-RUN default. The owner can change it any time
+# from Telegram with:  /Nupi new@upi   (stored in MongoDB, no restart needed).
 
 UPI_ID: str = os.environ.get("UPI_ID", "7737738718@fam")
-BANK_NAME: str = os.environ.get("BANK_NAME", "Your Bank Name")
-BANK_ACCOUNT: str = os.environ.get("BANK_ACCOUNT", "XXXXXXXXXXXX")
-BANK_IFSC: str = os.environ.get("BANK_IFSC", "XXXXXXXXX")
 
 # --- Display Settings ---
 
 CURRENCY_SYMBOL: str = os.environ.get("CURRENCY_SYMBOL", "₹")
 BOT_NAME: str = os.environ.get("BOT_NAME", "Bro Store")
+SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "@BOTSUPPORT525")
+
+# --- Auto payment verification (BharatPe merchant API) ---
+# Leave the three BHARATPE_* values empty to run in manual-approval-only mode.
+# NEVER hard-code these values in the source code.
+
+BHARATPE_MERCHANT_ID: str = os.environ.get("BHARATPE_MERCHANT_ID", "")
+BHARATPE_TOKEN: str = os.environ.get("BHARATPE_TOKEN", "")
+BHARATPE_COOKIE: str = os.environ.get("BHARATPE_COOKIE", "")
+BHARATPE_API_URL: str = os.environ.get(
+    "BHARATPE_API_URL",
+    "https://payments-tesseract.bharatpe.in/api/v1/merchant/transactions",
+)
+AUTO_VERIFY_ENABLED: bool = _bool("AUTO_VERIFY", True) and bool(
+    BHARATPE_MERCHANT_ID and BHARATPE_TOKEN
+)
+AUTO_VERIFY_MAX_ATTEMPTS: int = max(1, _int("AUTO_VERIFY_MAX_ATTEMPTS", 2))   # UTR tries before manual
+AUTO_VERIFY_POLLS: int = max(1, _int("AUTO_VERIFY_POLLS", 3))                 # API checks per attempt
+AUTO_VERIFY_POLL_INTERVAL: int = max(1, _int("AUTO_VERIFY_POLL_INTERVAL", 5)) # seconds between checks
 
 # --- Database (MongoDB Atlas) ---
 
-# Set MONGODB_URI in Render -> Environment (or in config.env for local dev).
-# DATABASE_URL is still accepted as a fallback name, but it must be a MongoDB URI.
 MONGODB_URI: str = os.environ.get("MONGODB_URI", "") or os.environ.get("DATABASE_URL", "")
 if not MONGODB_URI:
     print("ERROR: MONGODB_URI is not set. Set it as an environment variable or in config.env.")
@@ -70,5 +93,6 @@ if not MONGODB_URI.startswith(("mongodb://", "mongodb+srv://")):
     print("ERROR: MONGODB_URI must start with 'mongodb://' or 'mongodb+srv://'.")
     sys.exit(1)
 
-# Database name inside the cluster (used when the URI itself has no /dbname part)
 MONGODB_DB: str = os.environ.get("MONGODB_DB", "telegram_store")
+
+print(f"INFO: Auto-verify {'ENABLED (BharatPe)' if AUTO_VERIFY_ENABLED else 'DISABLED (manual approval only)'}")
