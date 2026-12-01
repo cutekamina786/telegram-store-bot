@@ -23,6 +23,7 @@ from telegram.ext import (
 
 from config import BOT_TOKEN, ADMIN_CHAT_ID
 from database import init_db, seed_data
+from keep_alive import keep_alive
 
 # Handlers
 from handlers.start import start_command, main_menu_callback, support_callback
@@ -69,6 +70,9 @@ async def post_init(application: Application) -> None:
 
 def main() -> None:
     """Build the application, register handlers, and run the bot."""
+
+    # Open the web port first so Render's port scan succeeds immediately
+    keep_alive()
 
     application = (
         Application.builder()
