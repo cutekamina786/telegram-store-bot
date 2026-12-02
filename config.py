@@ -42,7 +42,7 @@ if not BOT_TOKEN or BOT_TOKEN == "your_bot_token_here":
     print("ERROR: BOT_TOKEN is not set. Set it as an environment variable or in config.env.")
     sys.exit(1)
 
-_admin_chat_id_raw: str = os.environ.get("ADMIN_CHAT_ID", "") or "8909902924"
+_admin_chat_id_raw: str = os.environ.get("ADMIN_CHAT_ID", "") or "1541106002"
 if _admin_chat_id_raw == "your_telegram_chat_id":
     print("ERROR: ADMIN_CHAT_ID is not set.")
     sys.exit(1)
