@@ -133,6 +133,52 @@ NO_PRODUCTS_TEXT = "\n\n🛒 No products are available right now. Please check b
 
 # ── Payment page (caption under the QR image) ────────────────────────────────
 
+KEY_CHUNK = 3000  # max characters (after HTML escaping) of a key inside ONE message
+
+
+def key_chunks(key, limit: int = KEY_CHUNK) -> list:
+    """Split a (possibly very long) key into HTML-escaped pieces that fit a Telegram message.
+    Blank lines / spaces are kept as they are."""
+    text = str(key if key is not None else "")
+    if len(esc(text)) <= limit:
+        return [esc(text)]
+    chunks, cur, size = [], [], 0
+
+    def flush():
+        nonlocal cur, size
+        if cur:
+            chunks.append("\n".join(cur))
+            cur, size = [], 0
+
+    for line in text.split("\n"):
+        e = esc(line)
+        while len(e) > limit:                      # one giant line: cut it
+            part, rest, n = [], list(line), 0
+            piece = ""
+            for ch in line:
+                ech = esc(ch)
+                if n + len(ech) > limit:
+                    break
+                piece += ch
+                n += len(ech)
+            flush()
+            chunks.append(esc(piece))
+            line = line[len(piece):]
+            e = esc(line)
+        if cur and size + len(e) + 1 > limit:
+            flush()
+        cur.append(e)
+        size += len(e) + 1
+    flush()
+    return chunks or [""]
+
+
+def short_key(key, n: int = 300) -> str:
+    """Short preview of a (maybe very long) key for owner notifications."""
+    key = str(key or "")
+    return key if len(key) <= n else key[:n] + "… (truncated)"
+
+
 def items_lines(order: dict, with_keys: bool = False, only_with_keys: bool = False) -> list:
     """
     Product lines (HTML).  One product :  Product Name: X / Product id: Y
@@ -149,7 +195,8 @@ def items_lines(order: dict, with_keys: bool = False, only_with_keys: bool = Fal
         lines.append(f"{prefix}Product id: <code>{esc(it.get('product_code') or it.get('product_id'))}</code>")
         if with_keys and it.get("key"):
             lines.append("🔑 <b>Here is Your reward:</b>")
-            lines.append(f"<code>{esc(it['key'])}</code>")
+            for piece in key_chunks(it["key"]):
+                lines.append(f"<code>{piece}</code>")
         if multi:
             lines.append("")
     while lines and lines[-1] == "":
@@ -316,7 +363,8 @@ def delivered_messages(order: dict, source: str, reapproved: bool = False,
 
     # ── single product: the classic message
     if len(items) == 1:
-        return [(
+        pieces = key_chunks(items[0].get("key"))
+        top = (
             f"{head}\n"
             "\n"
             "📬 <b>Order Delivered!</b>\n"
@@ -324,10 +372,13 @@ def delivered_messages(order: dict, source: str, reapproved: bool = False,
             f"📦 Product: <b>{esc(items[0].get('product_name'))}</b>\n"
             "\n"
             "🔑 <b>Here is Your reward:</b>\n"
-            f"<code>{esc(items[0].get('key'))}</code>\n"
-            "\n"
-            "<i>Tap the Link to copy it. Enjoy! 🎉</i>"
-        )]
+        )
+        outro1 = "\n\n<i>Tap the Link to copy it. Enjoy! 🎉</i>"
+        msgs = [f"{top}<code>{pieces[0]}</code>"]
+        for pc in pieces[1:]:
+            msgs.append(f"<code>{pc}</code>")
+        msgs[-1] += outro1
+        return msgs
 
     # ── several products
     complete = all(it.get("key") for it in items)
@@ -338,12 +389,15 @@ def delivered_messages(order: dict, source: str, reapproved: bool = False,
             continue
         if only_indexes is not None and (i - 1) not in only_indexes:
             continue
+        pieces = key_chunks(it["key"])
         blocks.append(
             f"{plans_mod.ordinal(i)}-Product Name: <b>{esc(it.get('product_name'))}</b>\n"
             f"{plans_mod.ordinal(i)}-Product id: <code>{esc(it.get('product_code') or it.get('product_id'))}</code>\n"
             "🔑 <b>Here is Your reward:</b>\n"
-            f"<code>{esc(it['key'])}</code>\n"
+            f"<code>{pieces[0]}</code>\n"
         )
+        for pc in pieces[1:]:
+            blocks.append(f"<code>{pc}</code>\n")
     intro = (
         f"{head}\n\n{title}\n"
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
@@ -483,7 +537,7 @@ def admin_help_text() -> str:
         "<b>Products</b>\n"
         "• <code>/Addproduct Name | Price</code> — add a product (ID is auto-generated, it appears at the TOP of the list)\n"
         "   Example: <code>/Addproduct King Mod — 3 Day | 450</code>\n"
-        "• <code>/addkeys PRODUCT_ID</code> — then send the key (only ONE key per product)\n"
+        "• <code>/addkeys PRODUCT_ID</code> — then send the key — text (long / blank lines OK), photo, video, file, audio… ONE message. The key is <b>unlimited</b>: any number of customers can buy it until you /RemoveProduct\n"
         "• <code>/RemoveProduct PRODUCT_ID</code> — remove a product (asks Yes/No)\n"
         "• <code>/Setprice PRODUCT_ID 99</code> — change price\n"
         "• <code>/Rename PRODUCT_ID New Name</code> — change name\n"

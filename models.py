@@ -296,18 +296,40 @@ async def get_stock_counts() -> Dict[int, int]:
 
 async def claim_available_key(product_id: int, order_id: int) -> Optional[Dict[str, Any]]:
     """
-    Atomically take the first unsold key for a product (two orders can never
-    receive the same key). Returns the key document or None.
+    Give the product's key to an order. The key is UNLIMITED: it is NOT marked as
+    sold, so any number of customers (each with their own order id) can receive it.
+    It stays in stock until the owner removes the product (/RemoveProduct).
+    Returns the key document or None (no key added yet).
     """
     db = await get_db()
     doc = await db.digital_keys.find_one_and_update(
         {"product_id": product_id, "is_sold": False},
-        {"$set": {"is_sold": True, "order_id": order_id, "sold_at": _now()}},
+        {"$inc": {"sold_count": 1}, "$set": {"last_order_id": order_id, "last_sold_at": _now()}},
         sort=[("id", ASCENDING)],
         return_document=ReturnDocument.AFTER,
         projection=_NO_OID,
     )
     return _key_doc(doc)
+
+
+async def add_digital_key(product_id: int, key_value: str, key_type: str = "text",
+                          file_id: Optional[str] = None, caption: Optional[str] = None,
+                          file_name: Optional[str] = None) -> int:
+    """
+    Save ONE key (unlimited use). key_type = text / photo / video / document / audio /
+    voice / animation / video_note / sticker.  For text keys `key_value` is the full text
+    (blank lines and spaces inside are kept). For media keys `key_value` is a short label
+    and the Telegram `file_id` + `caption` are stored.
+    """
+    db = await get_db()
+    new_id = await next_id("digital_keys")
+    await db.digital_keys.insert_one({
+        "id": new_id, "product_id": product_id, "key_value": key_value,
+        "key_type": key_type, "file_id": file_id, "caption": caption, "file_name": file_name,
+        "is_sold": False, "order_id": None, "sold_count": 0,
+        "added_at": _now(), "sold_at": None,
+    })
+    return new_id
 
 
 async def add_digital_keys(product_id: int, keys_list: List[str]) -> int:
@@ -399,12 +421,13 @@ async def ensure_items(order: Dict[str, Any]) -> Dict[str, Any]:
     return order
 
 
-async def set_item_key(order_code: str, index: int, key_value: str) -> None:
+async def set_item_key(order_code: str, index: int, key_value: str,
+                       media: Optional[Dict[str, Any]] = None) -> None:
     db = await get_db()
-    await db.orders.update_one(
-        {"order_code": order_code},
-        {"$set": {f"items.{index}.key": key_value, "updated_at": _now()}},
-    )
+    fields: Dict[str, Any] = {f"items.{index}.key": key_value, "updated_at": _now()}
+    if media:
+        fields[f"items.{index}.key_media"] = media
+    await db.orders.update_one({"order_code": order_code}, {"$set": fields})
 
 
 async def get_order(order_id: int) -> Optional[Dict[str, Any]]:

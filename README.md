@@ -77,7 +77,7 @@ python bot.py
 | `/orders` | List all pending orders with approve/reject buttons |
 | `/stats` | View sales dashboard (orders, revenue, pending count) |
 | `/sendkey <order_id> <key>` | Manually deliver a key to a customer |
-| `/addkeys <product_id>` | Bulk-add keys (send one per line in next message) |
+| `/addkeys <product_id>` | Then send the key (text / photo / video / file). Unlimited — every buyer gets it until /RemoveProduct |
 | `/addproduct <cat_id> <price> <name> \| <desc>` | Create a new product |
 | `/addcategory <emoji> <name> \| <desc>` | Create a new category |
 
