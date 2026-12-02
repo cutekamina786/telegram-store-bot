@@ -107,18 +107,12 @@ async def seed_data() -> None:
         "emoji": "🎯", "is_active": True, "created_at": now,
     })
 
+    # 64 products, every one ₹399 (change a price later with /Setprice or /Setallprice)
+    TOTAL_PRODUCTS = 64
+    DEFAULT_PRICE = 399.0
     catalog = [
-        ("Product-01 Here",   "Product-01 Details Here",    01.0),
-        ("Product-02 Here",   "Product-02 Details Here",   02.0),
-        ("Product-03 Here",  "Product-03 Details Here",  03.0),
-        ("Product-04 Here", "Product-04 Details Here", 04.0),
-        ("Product-05 Here",    "Product-05 Details Here",      05.0),
-        ("Product-06 Here",   "Product-06 Details Here",     400.0),
-        ("Product-07 Here",  "Product-07 Details Here",    999.0),
-        ("Product-08 Here",   "Product-08 Details Here", 1400.0),
-        ("Product-09 Here",   "Product-09 Details Here",   200.0),
-        ("Product-10 Here",  "Product-10 Details Here",  700.0),
-        ("Product-11 Here", "Product-11 Details Here", 1800.0),
+        (f"Product-{i:02d} Here", f"Product-{i:02d} Details Here", DEFAULT_PRICE)
+        for i in range(1, TOTAL_PRODUCTS + 1)
     ]
 
     first_id = await next_id("products", len(catalog))

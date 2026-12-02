@@ -104,6 +104,10 @@ def main() -> None:
     application.add_handler(CommandHandler("setprice", admin.setprice_command, filters=private))
     application.add_handler(CommandHandler("rename", admin.rename_command, filters=private))
     application.add_handler(CommandHandler("addcategory", admin.addcategory_command, filters=private))
+    application.add_handler(CommandHandler("plans", admin.plans_command, filters=private))
+    application.add_handler(CommandHandler("setplanprice", admin.setplanprice_command, filters=private))
+    application.add_handler(CommandHandler("setallprice", admin.setallprice_command, filters=private))
+    application.add_handler(CommandHandler("fillproducts", admin.fillproducts_command, filters=private))
     application.add_handler(CommandHandler("nupi", admin.nupi_command, filters=private))
     application.add_handler(CommandHandler("nqr", admin.nqr_command, filters=private))
     application.add_handler(CommandHandler("cancel", admin.cancel_command, filters=private))
@@ -115,8 +119,14 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(start.support_callback, pattern=r"^support$"))
     application.add_handler(CallbackQueryHandler(start.noop_callback, pattern=r"^noop$"))
 
+    # Order type + product selection (✅ / ✖️ toggles)
+    application.add_handler(CallbackQueryHandler(browse.plan_callback, pattern=r"^plan_[a-z]+$"))
+    application.add_handler(CallbackQueryHandler(browse.toggle_callback, pattern=r"^sel_\d+$"))
+    application.add_handler(CallbackQueryHandler(browse.select_all_callback, pattern=r"^selall$"))
+    application.add_handler(CallbackQueryHandler(browse.clear_callback, pattern=r"^selclr$"))
+    application.add_handler(CallbackQueryHandler(browse.next_callback, pattern=r"^selnext$"))
+
     # Purchase flow
-    application.add_handler(CallbackQueryHandler(browse.product_callback, pattern=r"^prod_\d+$"))
     application.add_handler(CallbackQueryHandler(cart.paid_callback, pattern=r"^paid_[A-Za-z0-9]+$"))
     application.add_handler(CallbackQueryHandler(cart.cancel_callback, pattern=r"^cancel_[A-Za-z0-9]+$"))
 

@@ -9,6 +9,7 @@ import html
 from datetime import datetime, timedelta, timezone
 
 from config import CURRENCY_SYMBOL, SUPPORT_USERNAME
+import plans as plans_mod
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -108,28 +109,77 @@ NO_PRODUCTS_TEXT = "\n\n🛒 No products are available right now. Please check b
 
 # ── Payment page (caption under the QR image) ────────────────────────────────
 
-def payment_caption(order: dict, product: dict, upi_id: str) -> str:
+def items_lines(order: dict, with_keys: bool = False, only_with_keys: bool = False) -> list:
+    """
+    Product lines (HTML).  One product :  Product Name: X / Product id: Y
+    More than one          :  1st-Product Name: X / 1st-Product id: Y / 2nd-Product Name: ...
+    """
+    items = plans_mod.order_items(order)
+    multi = len(items) > 1
+    lines = []
+    for i, it in enumerate(items, start=1):
+        if only_with_keys and not it.get("key"):
+            continue
+        prefix = f"{plans_mod.ordinal(i)}-" if multi else ""
+        lines.append(f"{prefix}Product Name: <b>{esc(it.get('product_name'))}</b>")
+        lines.append(f"{prefix}Product id: <code>{esc(it.get('product_code') or it.get('product_id'))}</code>")
+        if with_keys and it.get("key"):
+            lines.append("🔑 <b>Here is Your reward:</b>")
+            lines.append(f"<code>{esc(it['key'])}</code>")
+        if multi:
+            lines.append("")
+    while lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def products_summary(order: dict) -> str:
+    """One short line for messages that don't need the full list."""
+    items = plans_mod.order_items(order)
+    if len(items) == 1:
+        return f"📦 Product: <b>{esc(items[0].get('product_name'))}</b>"
+    return f"📦 Order: <b>{esc(order.get('plan_label') or 'Multiple order')}</b> — {len(items)} products"
+
+
+def payment_caption(order: dict, upi_id: str):
+    """
+    Caption under the QR image. Returns (caption, extra_lines).
+    `extra_lines` is None normally; if the product list is too long for a photo
+    caption (Telegram limit 1024) it holds the full list, to be sent as separate messages.
+    """
     price = fmt_price(order["total_price"])
-    name = esc(order.get("product_name") or product["name"])
-    return (
-        f"{mb(order.get('product_name') or product['name'])} {mb('AT')} ₹{mb(price)}/-\n"
-        "\n"
-        f"Product Name: <b>{name}</b>\n"
-        f"Product id: <code>{esc(product.get('code') or product['id'])}</code>\n"
-        f"Order id: <code>{esc(order['order_code'])}</code>\n"
-        "\n"
-        f"!!{mono('PAYMENT DETAILS')}!!\n"
-        "\n"
-        f"💰{mono('PRICE')}: ₹{price}\n"
-        f"🏦 {mono('UPI ID')}: <code>{esc(upi_id)}</code>\n"
-        "\n"
-        f"📌 {mono('AFTER COMPLETE PAYMENT')} → {mono('TAP')} “{mono('I HAVE PAID')}” → "
-        f"{mono('SEND YOUR')} UTR ID/ transaction id {mono('THEN SEND PAYMENT SCREENSHOT')} ✅\n"
-        "\n"
-        f"{mono('YOUR ORDER WILL BE DELIVERED INSTANTLY')}\n"
-        f"🎁 {mono('LIFETIME ACCESS')}\n"
-        f"🚫 {mono('NO EXTRA CHARGES')}"
-    )
+    items = plans_mod.order_items(order)
+    if len(items) == 1:
+        header = f"{mb(items[0].get('product_name') or '')} {mb('AT')} ₹{mb(price)}/-"
+    else:
+        header = f"{mb((order.get('plan_label') or 'MULTI ORDER').upper())} {mb('AT')} ₹{mb(price)}/-"
+
+    def build(product_part: str) -> str:
+        return (
+            f"{header}\n"
+            "\n"
+            f"{product_part}\n"
+            f"Order id: <code>{esc(order['order_code'])}</code>\n"
+            "\n"
+            f"!!{mono('PAYMENT DETAILS')}!!\n"
+            "\n"
+            f"💰{mono('PRICE')}: ₹{price}\n"
+            f"🏦 {mono('UPI ID')}: <code>{esc(upi_id)}</code>\n"
+            "\n"
+            f"📌 {mono('AFTER COMPLETE PAYMENT')} → {mono('TAP')} “{mono('I HAVE PAID')}” → "
+            f"{mono('SEND YOUR')} UTR ID/ transaction id {mono('THEN SEND PAYMENT SCREENSHOT')} ✅\n"
+            "\n"
+            f"{mono('YOUR ORDER WILL BE DELIVERED INSTANTLY')}\n"
+            f"🎁 {mono('LIFETIME ACCESS')}\n"
+            f"🚫 {mono('NO EXTRA CHARGES')}"
+        )
+
+    lines = items_lines(order)
+    caption = build("\n".join(lines))
+    if len(caption) <= 1000:
+        return caption, None
+    short = f"📦 <b>{len(items)} products selected</b> (full list is sent below)"
+    return build(short), lines
 
 
 # ── Purchase flow messages ───────────────────────────────────────────────────
@@ -211,7 +261,7 @@ def manual_pending_user(order: dict) -> str:
         "⏳ <b>Actually Now i Sent to the owner for manual approval</b>\n"
         "\n"
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
-        f"📦 Product: <b>{esc(order.get('product_name'))}</b>\n"
+        f"{products_summary(order)}\n"
         f"💰 Amount: <b>{money(order['total_price'])}</b>\n"
         f"🔢 UTR: <code>{esc(order.get('utr') or '-')}</code>\n"
         "\n"
@@ -219,27 +269,82 @@ def manual_pending_user(order: dict) -> str:
     )
 
 
-def delivered_user(order: dict, key: str, source: str, reapproved: bool = False) -> str:
+def _delivery_head(order: dict, source: str, reapproved: bool = False) -> str:
     if source == "auto":
-        head = auto_verify_line(order) + "\n\n✅ <b>Payment verified automatically!</b>"
-    else:
-        head = (
-            auto_verify_line(order) + "\n"
-            "Owner Response: Approved ✅"
-            + (" <i>(after re-review)</i>" if reapproved else "")
-        )
+        return auto_verify_line(order) + "\n\n✅ <b>Payment verified automatically!</b>"
     return (
-        f"{head}\n"
-        "\n"
-        "📬 <b>Order Delivered!</b>\n"
-        f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
-        f"📦 Product: <b>{esc(order.get('product_name'))}</b>\n"
-        "\n"
-        "🔑 <b>Here is Your reward:</b>\n"
-        f"<code>{esc(key)}</code>\n"
-        "\n"
-        "<i>Tap the Link to copy it. Enjoy! 🎉</i>"
+        auto_verify_line(order) + "\n"
+        "Owner Response: Approved ✅"
+        + (" <i>(after re-review)</i>" if reapproved else "")
     )
+
+
+def delivered_messages(order: dict, source: str, reapproved: bool = False,
+                       only_indexes=None) -> list:
+    """
+    Message(s) that deliver the key(s) of an order. Returns a list of strings
+    (a big order is split into several messages).
+
+    only_indexes = positions (0-based) of the items delivered NOW (None = all with a key).
+    """
+    items = plans_mod.order_items(order)
+    head = _delivery_head(order, source, reapproved)
+
+    # ── single product: the classic message
+    if len(items) == 1:
+        return [(
+            f"{head}\n"
+            "\n"
+            "📬 <b>Order Delivered!</b>\n"
+            f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
+            f"📦 Product: <b>{esc(items[0].get('product_name'))}</b>\n"
+            "\n"
+            "🔑 <b>Here is Your reward:</b>\n"
+            f"<code>{esc(items[0].get('key'))}</code>\n"
+            "\n"
+            "<i>Tap the Link to copy it. Enjoy! 🎉</i>"
+        )]
+
+    # ── several products
+    complete = all(it.get("key") for it in items)
+    title = "📬 <b>Order Delivered!</b>" if complete else "📬 <b>Part of your order is delivered!</b>"
+    blocks = []
+    for i, it in enumerate(items, start=1):
+        if not it.get("key"):
+            continue
+        if only_indexes is not None and (i - 1) not in only_indexes:
+            continue
+        blocks.append(
+            f"{plans_mod.ordinal(i)}-Product Name: <b>{esc(it.get('product_name'))}</b>\n"
+            f"{plans_mod.ordinal(i)}-Product id: <code>{esc(it.get('product_code') or it.get('product_id'))}</code>\n"
+            "🔑 <b>Here is Your reward:</b>\n"
+            f"<code>{esc(it['key'])}</code>\n"
+        )
+    intro = (
+        f"{head}\n\n{title}\n"
+        f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
+        f"🎁 {esc(order.get('plan_label') or 'Multiple order')} — {len(items)} products\n"
+    )
+    outro = "<i>Tap the Link to copy it. Enjoy! 🎉</i>"
+    if not complete:
+        missing = sum(1 for it in items if not it.get("key"))
+        outro = f"⏳ <b>{missing}</b> more product(s) will be sent to you shortly.\n" + outro
+
+    parts = plans_mod.chunk_lines(blocks, limit=3300) or [""]
+    messages = []
+    for idx, part in enumerate(parts):
+        text = (intro + "\n" if idx == 0 else f"🆔 Order ID: <code>{esc(order['order_code'])}</code> (continued)\n\n") + part
+        if idx == len(parts) - 1:
+            text += "\n" + outro
+        messages.append(text)
+    return messages
+
+
+def delivered_user(order: dict, key: str, source: str, reapproved: bool = False) -> str:
+    """Single-product delivery text (kept for compatibility)."""
+    order = dict(order)
+    order["items"] = [dict(plans_mod.order_items(order)[0], key=key)]
+    return delivered_messages(order, source, reapproved)[0]
 
 
 def approved_no_stock_user(order: dict, source: str) -> str:
@@ -251,7 +356,7 @@ def approved_no_stock_user(order: dict, source: str) -> str:
         f"{head}\n"
         "\n"
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
-        f"📦 Product: <b>{esc(order.get('product_name'))}</b>\n"
+        f"{products_summary(order)}\n"
         "\n"
         "Your payment is confirmed. 🎉 Your Order is being prepared and will be sent to you shortly."
     )
@@ -263,7 +368,7 @@ def rejected_user(order: dict) -> str:
         "Owner Response: Rejected ❌\n"
         "\n"
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
-        f"📦 Product: <b>{esc(order.get('product_name'))}</b>\n"
+        f"{products_summary(order)}\n"
         "\n"
         "Your payment could not be verified, so this order was rejected.\n"
         f"If you believe this is a mistake, contact support: {esc(SUPPORT_USERNAME)}"
@@ -276,7 +381,9 @@ def help_text() -> str:
     return (
         "📖 <b>How to buy — step by step</b>\n"
         "\n"
-        "1️⃣ <b>Select the product</b> — send /start and tap the product you want.\n"
+        "1️⃣ <b>Choose your order type</b> — send /start and pick Single Buy, Double, Triple, 5 Order or All Select.\n"
+        "   Then tap the products you want (✅ = selected, ✖️ = not selected) and press <b>Next ➡️</b>.\n"
+        "   Bundles (2 / 3 / 5 / All) get a <b>special price</b> 🎁\n"
         "\n"
         "2️⃣ <b>Pay</b> — scan the QR code or copy the UPI ID shown on the payment page and pay the exact amount.\n"
         "\n"
@@ -335,6 +442,13 @@ def admin_help_text() -> str:
         "• <code>/RemoveProduct PRODUCT_ID</code> — remove a product (asks Yes/No)\n"
         "• <code>/Setprice PRODUCT_ID 99</code> — change price\n"
         "• <code>/Rename PRODUCT_ID New Name</code> — change name\n"
+        "\n"
+        "• <code>/Setallprice 399</code> — set the same price for ALL products\n"
+        "• <code>/Fillproducts 64</code> — create the missing Product-NN products up to 64 (price 399)\n"
+        "\n"
+        "<b>Plans (bundle prices)</b>\n"
+        "• <code>/plans</code> — show the 5 plans and their prices\n"
+        "• <code>/Setplanprice double 699</code> — keys: double, triple, five, all\n"
         "\n"
         "<b>Payment settings (apply instantly everywhere)</b>\n"
         "• <code>/Nupi new@upi</code> — change UPI ID\n"

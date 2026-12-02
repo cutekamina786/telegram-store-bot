@@ -22,6 +22,7 @@ from pymongo.errors import DuplicateKeyError
 from database import get_db, next_id
 from ids import gen_order_code, gen_product_code
 import config
+import plans as plans_mod
 
 _NO_OID = {"_id": 0}
 
@@ -104,6 +105,49 @@ async def delete_qr() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Plans (Single / Double / Triple / 5 / All) and the user's product selection
+# ---------------------------------------------------------------------------
+
+async def get_plans() -> List[Dict[str, Any]]:
+    """Plans with the owner's price overrides (/Setplanprice) applied."""
+    overrides = await get_setting("plan_prices", {}) or {}
+    return plans_mod.build_plans(overrides)
+
+
+async def set_plan_price(key: str, price: float) -> None:
+    overrides = dict(await get_setting("plan_prices", {}) or {})
+    overrides[key] = float(price)
+    await set_setting("plan_prices", overrides)
+
+
+async def get_selection(user_id: int) -> Optional[Dict[str, Any]]:
+    db = await get_db()
+    return await db.selections.find_one({"_id": user_id})
+
+
+async def save_selection(user_id: int, plan_key: str, selected: List[int]) -> None:
+    db = await get_db()
+    await db.selections.update_one(
+        {"_id": user_id},
+        {"$set": {"plan": plan_key, "selected": list(selected), "updated_at": _now()}},
+        upsert=True,
+    )
+
+
+async def pop_selection(user_id: int) -> Optional[Dict[str, Any]]:
+    """Atomically take (and remove) the user's selection - protects against double-tapping Next."""
+    db = await get_db()
+    return await db.selections.find_one_and_delete({"_id": user_id})
+
+
+async def get_available_products() -> List[Dict[str, Any]]:
+    """Active products that have at least one unsold key, in display order."""
+    products = await get_active_products()
+    stock = await get_stock_counts()
+    return [p for p in products if stock.get(p["id"], 0) > 0]
+
+
+# ---------------------------------------------------------------------------
 # Categories
 # ---------------------------------------------------------------------------
 
@@ -174,16 +218,21 @@ async def get_product_by_ref(ref: str) -> Optional[Dict[str, Any]]:
 
 
 async def add_product(name: str, price: float, description: str = "",
-                      category_id: Optional[int] = None) -> Dict[str, Any]:
-    """Create a product (auto-generated ID) and put it at the TOP of the list."""
+                      category_id: Optional[int] = None, at_top: bool = True) -> Dict[str, Any]:
+    """Create a product (auto-generated ID). at_top=True -> top of the list, False -> bottom."""
     db = await get_db()
     if category_id is None:
         category_id = await _default_category_id()
     product_id = await next_id("products")
 
-    first = await db.products.find_one({}, {"_id": 0, "position": 1},
-                                       sort=[("position", ASCENDING)])
-    position = (first.get("position", 0) - 1) if first and first.get("position") is not None else 1
+    if at_top:
+        first = await db.products.find_one({}, {"_id": 0, "position": 1},
+                                           sort=[("position", ASCENDING)])
+        position = (first.get("position", 0) - 1) if first and first.get("position") is not None else 1
+    else:
+        last = await db.products.find_one({}, {"_id": 0, "position": 1},
+                                          sort=[("position", DESCENDING)])
+        position = (last.get("position", 0) + 1) if last and last.get("position") is not None else 1
 
     while True:
         code = gen_product_code()
@@ -267,12 +316,26 @@ async def add_digital_keys(product_id: int, keys_list: List[str]) -> int:
 # Orders
 # ---------------------------------------------------------------------------
 
-async def create_draft_order(user_id: int, username: Optional[str],
-                             first_name: Optional[str], product: Dict[str, Any]) -> Dict[str, Any]:
-    """Create a new order (status DRAFT) with a random 7-char order ID."""
+async def create_draft_order(user_id: int, username: Optional[str], first_name: Optional[str],
+                             products: List[Dict[str, Any]], plan: Dict[str, Any],
+                             total_price: float) -> Dict[str, Any]:
+    """
+    Create a new order (status DRAFT) with a random 7-char order ID.
+    `products` = the selected product documents (1 or more), `plan` = the chosen plan.
+    """
     db = await get_db()
     order_id = await next_id("orders")
     now = _now()
+    items = [{
+        "product_id": p["id"], "product_code": p.get("code"), "product_name": p["name"],
+        "price": float(p["price"]), "key": None,
+    } for p in products]
+    first = products[0]
+    if len(products) == 1:
+        summary_name, summary_code = first["name"], first.get("code")
+    else:
+        summary_name, summary_code = f"{plan['label']} — {len(products)} products", "MULTI"
+
     while True:
         doc = {
             "id": order_id,
@@ -280,11 +343,16 @@ async def create_draft_order(user_id: int, username: Optional[str],
             "user_id": user_id,
             "username": username,
             "first_name": first_name,
-            "product_id": product["id"],
-            "product_code": product.get("code"),
-            "product_name": product["name"],
-            "quantity": 1,
-            "total_price": product["price"],
+            # legacy single-product fields (kept so old code / old orders keep working)
+            "product_id": first["id"],
+            "product_code": summary_code,
+            "product_name": summary_name,
+            "quantity": len(products),
+            # bundle fields
+            "items": items,
+            "plan_key": plan["key"],
+            "plan_label": plan["label"],
+            "total_price": float(total_price),
             "status": "DRAFT",
             "auto_verified": False,
             "utr": None,
@@ -305,6 +373,24 @@ async def create_draft_order(user_id: int, username: Optional[str],
             continue
     doc.pop("_id", None)
     return doc
+
+
+async def ensure_items(order: Dict[str, Any]) -> Dict[str, Any]:
+    """Old single-product orders get an `items` array written once, so every code path can use it."""
+    if order.get("items"):
+        return order
+    items = plans_mod.order_items(order)
+    await update_order(order["order_code"], {"items": items})
+    order["items"] = items
+    return order
+
+
+async def set_item_key(order_code: str, index: int, key_value: str) -> None:
+    db = await get_db()
+    await db.orders.update_one(
+        {"order_code": order_code},
+        {"$set": {f"items.{index}.key": key_value, "updated_at": _now()}},
+    )
 
 
 async def get_order(order_id: int) -> Optional[Dict[str, Any]]:
@@ -418,16 +504,20 @@ async def get_waiting_key_orders(product_id: int) -> List[Dict[str, Any]]:
     """APPROVED orders still waiting for a key (product was out of stock)."""
     db = await get_db()
     cursor = db.orders.find(
-        {"product_id": product_id, "status": "APPROVED", "delivered_key": None}, _NO_OID
+        {"status": "APPROVED", "$or": [
+            {"items": {"$elemMatch": {"product_id": product_id, "key": None}}},
+            {"items": {"$exists": False}, "product_id": product_id, "delivered_key": None},
+        ]}, _NO_OID
     ).sort("id", ASCENDING)
     return await cursor.to_list(length=None)
 
 
 async def count_open_orders_for_product(product_id: int) -> int:
     db = await get_db()
-    return await db.orders.count_documents(
-        {"product_id": product_id, "status": {"$in": ["AWAIT_UTR", "AWAIT_SS", "PENDING"]}}
-    )
+    return await db.orders.count_documents({
+        "status": {"$in": ["AWAIT_UTR", "AWAIT_SS", "PENDING"]},
+        "$or": [{"product_id": product_id}, {"items.product_id": product_id}],
+    })
 
 
 async def get_order_stats() -> Dict[str, Any]:
