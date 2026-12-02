@@ -1,9 +1,11 @@
 """
 Order-type menu + product selection screen.
 
-Flow:  /start -> pick a plan (Single / Double / Triple / 5 Order / All Select)
+Flow:  /start -> tap a product            = Single Buy  -> payment page
+       /start -> 🛒 Buy Multiple Together -> pick Double / Triple / 5 Order / All Select
+       payment page -> ➕ Add More Products -> same plan menu (with Single) and the product stays selected
        -> tap products to toggle  ✅ selected / ✖️ not selected
-       -> [🔙 Back]  or  [Next ➡️] -> payment page (I Have Paid / Cancel)
+       -> [🔙 Back]  or  [Next ➡️] -> payment page (I Have Paid / Add More / Cancel)
 """
 
 import logging
@@ -16,7 +18,7 @@ import models
 import plans as plans_mod
 import texts
 from config import CURRENCY_SYMBOL
-from handlers import cart
+from handlers import cart, start
 from handlers.ui import btn
 
 logger = logging.getLogger(__name__)
@@ -101,7 +103,7 @@ async def _build_screen(plan: dict, selected_ids: list):
     elif not single and selected:
         rows.append([btn("🧹 Clear", "selclr")])
 
-    rows.append([btn("🔙 Back", "menu_main"), btn("Next ➡️", "selnext", "success")])
+    rows.append([btn("🔙 Back", "multiback"), btn("Next ➡️", "selnext", "success")])
     return text, InlineKeyboardMarkup(rows), selected, available
 
 
@@ -134,8 +136,46 @@ async def plan_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.answer("This option is no longer available.", show_alert=True)
         return
     await query.answer()
-    await models.save_selection(update.effective_user.id, key, [])
-    await _render(query, plan, [])
+
+    # Products carried over from "➕ Add More Products" start as selected
+    sel = await models.get_selection(update.effective_user.id) or {}
+    available = await models.get_available_products()
+    available_ids = [p["id"] for p in available]
+    carry = [i for i in sel.get("carry", []) if i in available_ids]
+    carry = carry[:plans_mod.plan_limit(plan, len(available_ids))]
+
+    await models.save_selection(update.effective_user.id, key, carry)
+    await _render(query, plan, carry)
+
+
+async def multiback_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """`multiback` — Back from the selection screen to the plan menu."""
+    query = update.callback_query
+    await query.answer()
+    uid = update.effective_user.id
+    sel = await models.get_selection(uid) or {}
+    carry = sel.get("carry", [])
+    with_single = bool(sel.get("with_single"))
+    await models.reset_selection(uid, carry=carry, with_single=with_single)
+    await start.show_plan_menu(query, with_single=with_single, add_more=bool(carry))
+
+
+async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """`prod_{id}` — tapped a product in the main list = Single Buy -> payment page."""
+    query = update.callback_query
+    product = await models.get_product(int(query.data.split("_", 1)[1]))
+
+    if not product or not product.get("is_active", True):
+        await query.answer("⚠️ This product is no longer available.", show_alert=True)
+        return
+    if await models.get_stock_count(product["id"]) <= 0:
+        await query.answer("⚠️ This product is out of stock right now. Please check back later!",
+                           show_alert=True)
+        return
+
+    await query.answer()
+    plan = plans_mod.get_plan(await models.get_plans(), "single")
+    await cart.show_payment_page(update, context, [product], plan, float(product["price"]))
 
 
 async def toggle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

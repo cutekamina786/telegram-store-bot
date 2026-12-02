@@ -34,10 +34,11 @@ async def show_payment_page(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
     upi_id = await models.get_upi_id()   # runtime setting (/Nupi)
     caption, extra_lines = texts.payment_caption(order, upi_id)
-    markup = InlineKeyboardMarkup([
-        [btn("✅ I Have Paid", f"paid_{order['order_code']}")],
-        [btn("❌ Cancel", f"cancel_{order['order_code']}")],
-    ])
+    rows = [[btn("✅ I Have Paid", f"paid_{order['order_code']}")]]
+    if len(products) == 1:       # single buy: the customer may still add more products
+        rows.append([btn("➕ Add More Products", f"addmore_{order['order_code']}")])
+    rows.append([btn("❌ Cancel", f"cancel_{order['order_code']}")])
+    markup = InlineKeyboardMarkup(rows)
 
     # The selection screen is replaced by the payment page
     try:
@@ -100,6 +101,31 @@ async def paid_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         query.message.chat_id, texts.utr_prompt(order), parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[btn("❌ Cancel", f"cancel_{code}")]]),
     )
+
+
+async def addmore_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """`addmore_{code}` — ➕ Add More Products: back to the plan menu, the product stays selected."""
+    query = update.callback_query
+    code = query.data.split("_", 1)[1]
+    uid = query.from_user.id
+
+    order = await models.transition_order(
+        code, ["DRAFT"],
+        {"status": "CANCELLED", "cancelled_at": datetime.now(timezone.utc), "cancel_reason": "add_more"},
+        extra_filter={"user_id": uid},
+    )
+    if not order:
+        await query.answer("This order is already submitted. Please finish it or send /start.", show_alert=True)
+        return
+
+    await query.answer()
+    carry = [it["product_id"] for it in plans_mod.order_items(order)]
+    await models.reset_selection(uid, carry=carry, with_single=True)
+    try:
+        await query.message.delete()
+    except TelegramError:
+        pass
+    await start.send_plan_menu(context.bot, query.message.chat_id, with_single=True, add_more=True)
 
 
 async def cancel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

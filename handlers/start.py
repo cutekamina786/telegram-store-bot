@@ -14,13 +14,45 @@ from handlers.ui import btn
 
 logger = logging.getLogger(__name__)
 
+MAX_PRODUCT_BUTTONS = 90   # Telegram allows 100 buttons per message
+
+
 async def build_main_keyboard() -> InlineKeyboardMarkup:
-    """The 5 order types (Single / Double / Triple / 5 Order / All Select) + My Orders / Support."""
+    """ALL products (tap = Single Buy) + 🛒 Buy Multiple Together (blue) + My Orders / Support."""
+    products = await models.get_active_products()
+    stock = await models.get_stock_counts()
+
+    rows = []
+    for p in products[:MAX_PRODUCT_BUTTONS]:
+        in_stock = stock.get(p["id"], 0) > 0
+        label = f"{'🟢' if in_stock else '🔴'} {p['name']} — {CURRENCY_SYMBOL}{texts.fmt_price(p['price'])}"
+        rows.append([btn(label, f"prod_{p['id']}" if in_stock else "noop")])
+
+    rows.append([btn("🛒 Buy Multiple Together", "multi", "primary")])
+    rows.append([btn("📦 My Orders", "myorders"), btn("💬 Support", "support")])
+    return InlineKeyboardMarkup(rows)
+
+
+# ── Buy Multiple Together: choose Double / Triple / 5 Order / All Select ────
+
+def plan_menu_text(add_more: bool) -> str:
+    if add_more:
+        return ("➕ <b>Add more products</b>\n\n"
+                "The product you were buying will stay selected — you can change it on the next screen.\n"
+                "Choose your order type 👇")
+    return ("🛒 <b>Buy Multiple Together</b>\n\n"
+            "Buy more products together and get a <b>special price</b> 🎁\n"
+            "Choose your order type 👇")
+
+
+async def build_plan_keyboard(with_single: bool) -> InlineKeyboardMarkup:
     plans = await models.get_plans()
     available = len(await models.get_available_products())
 
     rows = []
     for plan in plans:
+        if plan["key"] == "single" and not with_single:
+            continue
         if plan["key"] == "single":
             label = f"{plan['emoji']} {plan['label']} — Any 1 product"
         elif plan["max"] is None:
@@ -28,9 +60,31 @@ async def build_main_keyboard() -> InlineKeyboardMarkup:
         else:
             label = f"{plan['emoji']} {plan['label']} — Any {plan['max']} for {CURRENCY_SYMBOL}{texts.fmt_price(plan['price'])}"
         rows.append([btn(label, f"plan_{plan['key']}")])
-
-    rows.append([btn("📦 My Orders", "myorders"), btn("💬 Support", "support")])
+    rows.append([btn("🔙 Back", "menu_main")])
     return InlineKeyboardMarkup(rows)
+
+
+async def show_plan_menu(query, with_single: bool, add_more: bool) -> None:
+    """Edit the current (text) message into the plan menu."""
+    await query.edit_message_text(
+        plan_menu_text(add_more), parse_mode="HTML",
+        reply_markup=await build_plan_keyboard(with_single),
+    )
+
+
+async def send_plan_menu(bot, chat_id: int, with_single: bool, add_more: bool) -> None:
+    await bot.send_message(
+        chat_id, plan_menu_text(add_more), parse_mode="HTML",
+        reply_markup=await build_plan_keyboard(with_single),
+    )
+
+
+async def multi_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """`multi` — 🛒 Buy Multiple Together."""
+    query = update.callback_query
+    await query.answer()
+    await models.reset_selection(update.effective_user.id, carry=[], with_single=False)
+    await show_plan_menu(query, with_single=False, add_more=False)
 
 
 async def _menu_text() -> str:
