@@ -2,12 +2,13 @@
 
 import logging
 
-from telegram import Update, InlineKeyboardMarkup
+from telegram import Update, InlineKeyboardMarkup, ReplyKeyboardMarkup
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 import models
 import texts
+import userstore
 from config import CURRENCY_SYMBOL
 from handlers.ui import btn
 
@@ -50,8 +51,43 @@ async def send_welcome(bot, chat_id: int) -> None:
     )
 
 
+def build_reply_keyboard() -> ReplyKeyboardMarkup:
+    """The 4 buttons at the bottom of the chat (they type the command for the user)."""
+    return ReplyKeyboardMarkup(
+        [[texts.BTN_PRODUCTS, texts.BTN_ORDERS], [texts.BTN_HELP, texts.BTN_SUPPORT]],
+        resize_keyboard=True, is_persistent=True,
+    )
+
+
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if user:
+        await userstore.track(user)
+        # The bottom menu keyboard is sent once per user (Telegram keeps it afterwards)
+        if await userstore.claim_keyboard(user.id):
+            await context.bot.send_message(
+                update.effective_chat.id, texts.MENU_READY_TEXT, parse_mode="HTML",
+                reply_markup=build_reply_keyboard(),
+            )
     await send_welcome(context.bot, update.effective_chat.id)
+
+
+async def menu_button_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Taps on the bottom keyboard run the matching command."""
+    from handlers import orders   # local import (avoids a circular import)
+    label = (update.message.text or "").strip()
+    if label == texts.BTN_PRODUCTS:
+        await start_command(update, context)
+    elif label == texts.BTN_ORDERS:
+        await orders.my_orders_command(update, context)
+    elif label == texts.BTN_HELP:
+        await help_command(update, context)
+    elif label == texts.BTN_SUPPORT:
+        await support_command(update, context)
+
+
+async def support_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.effective_message.reply_text(texts.support_text(), parse_mode="HTML")
 
 
 async def main_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
