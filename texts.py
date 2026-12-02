@@ -411,13 +411,27 @@ def help_text() -> str:
     )
 
 
+# Edit this line to change the message shown on the Support button / menu button:
+SUPPORT_MESSAGE = "Support message Here"
+
+# Bottom menu keyboard (the 4 buttons next to the message box)
+BTN_PRODUCTS = "🛍️ Products"
+BTN_ORDERS = "📦 My Orders"
+BTN_HELP = "❓ Help"
+BTN_SUPPORT = "💬 Support"
+MENU_BUTTONS = (BTN_PRODUCTS, BTN_ORDERS, BTN_HELP, BTN_SUPPORT)
+
+MENU_READY_TEXT = "✅ <b>Menu ready!</b> Use the buttons below anytime 👇"
+
+
 def support_text() -> str:
     return (
         "💬 <b>Support</b>\n"
         "\n"
-        "Need help with an order or have a question?\n"
-        f"Contact: {esc(SUPPORT_USERNAME)}\n"
-        "Please include your <b>Order ID</b>.\n"
+        f"{esc(SUPPORT_MESSAGE)}\n"
+        "\n"
+        f"📩 Support ID: {esc(SUPPORT_USERNAME)}\n"
+        "🆔 Please include your <b>Order ID</b> when you message us.\n"
         "\n"
         "We typically respond within a few hours. 🙏"
     )
@@ -426,6 +440,12 @@ def support_text() -> str:
 def admin_help_text() -> str:
     return (
         "🛠 <b>Owner commands</b>\n"
+        "\n"
+        "<b>Users & broadcast</b>\n"
+        "• <code>/users</code> — how many users the bot has\n"
+        "• <code>/broadcast text</code> — message ALL users. You can also <b>reply</b> to any message "
+        "(photo, video, file, sticker…) with <code>/broadcast</code>, or send media with the caption "
+        "<code>/broadcast your caption</code>. A preview + confirmation comes first.\n"
         "\n"
         "<b>Orders</b>\n"
         "• <code>/status ORDER_ID</code> — see if an order is pending / approved / rejected\n"

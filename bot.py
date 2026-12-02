@@ -6,6 +6,7 @@ Initializes the database, registers all handlers, and starts polling.
 
 import logging
 import os
+import re
 import sys
 
 # Ensure project root is on the path so handler imports work
@@ -18,15 +19,18 @@ from telegram.ext import (
     CallbackQueryHandler,
     CommandHandler,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
+import texts
+import userstore
 import verifier
 from config import BOT_TOKEN, ADMIN_CHAT_ID
 from database import init_db, seed_data, migrate_data
 from keep_alive import keep_alive
 
-from handlers import admin, browse, cart, orders, router, start
+from handlers import admin, broadcast, browse, cart, orders, router, start
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 
@@ -40,11 +44,23 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # ── Post-init hook ───────────────────────────────────────────────────────────
 
+async def post_shutdown(application: Application) -> None:
+    await userstore.shutdown()      # last users_backup.json export
+
+
+async def track_user(update: Update, context) -> None:
+    """Runs for EVERY update: saves each user the first time we see him."""
+    chat = update.effective_chat
+    if chat and chat.type == "private":
+        await userstore.track(update.effective_user)
+
+
 async def post_init(application: Application) -> None:
     """Initialize the database, upgrade old data, publish the command menus."""
     await init_db()
     await seed_data()
     await migrate_data()
+    await userstore.init()          # users: MongoDB + users_backup.json
     logger.info("Database initialized.")
     logger.info("Admin chat ID: %s | Auto-verify: %s", ADMIN_CHAT_ID, verifier.is_enabled())
 
@@ -64,6 +80,8 @@ async def post_init(application: Application) -> None:
                 BotCommand("status", "Order status: /status ORDER_ID"),
                 BotCommand("approval", "Final decision: /approval ORDER_ID"),
                 BotCommand("stats", "Sales dashboard"),
+                BotCommand("users", "How many users"),
+                BotCommand("broadcast", "Message all users"),
             ],
             scope=BotCommandScopeChat(ADMIN_CHAT_ID),
         )
@@ -80,11 +98,15 @@ def main() -> None:
         Application.builder()
         .token(BOT_TOKEN)
         .post_init(post_init)
+        .post_shutdown(post_shutdown)
         .concurrent_updates(True)   # auto-verification waits a few seconds; don't block other users
         .build()
     )
 
     private = filters.ChatType.PRIVATE
+
+    # Save every user (group -1 runs before the normal handlers)
+    application.add_handler(TypeHandler(Update, track_user), group=-1)
 
     # ── Customer commands ───────────────────────────────────────────────
     application.add_handler(CommandHandler("start", start.start_command, filters=private))
@@ -111,6 +133,11 @@ def main() -> None:
     application.add_handler(CommandHandler("nupi", admin.nupi_command, filters=private))
     application.add_handler(CommandHandler("nqr", admin.nqr_command, filters=private))
     application.add_handler(CommandHandler("cancel", admin.cancel_command, filters=private))
+    application.add_handler(CommandHandler("users", broadcast.users_command, filters=private))
+    application.add_handler(CommandHandler("broadcast", broadcast.broadcast_command, filters=private))
+    # media sent by the owner with the caption "/broadcast ..."
+    application.add_handler(MessageHandler(
+        private & filters.CaptionRegex(broadcast.CAPTION_CMD) & ~filters.TEXT, broadcast.broadcast_caption_handler))
 
     # ── Callback buttons ────────────────────────────────────────────────
     # Navigation (old Browse / platform / category buttons also open the product list)
@@ -141,11 +168,18 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(admin.reject_confirm_callback, pattern=r"^rjc_[A-Za-z0-9]+$"))
     application.add_handler(CallbackQueryHandler(admin.remove_yes_callback, pattern=r"^rmy_[A-Za-z0-9]+$"))
     application.add_handler(CallbackQueryHandler(admin.remove_no_callback, pattern=r"^rmn_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(broadcast.broadcast_confirm_callback, pattern=r"^bcy_[a-f0-9]+$"))
+    application.add_handler(CallbackQueryHandler(broadcast.broadcast_cancel_callback, pattern=r"^bcn_[a-f0-9]+$"))
 
     # Anything else = a button from a very old message
     application.add_handler(CallbackQueryHandler(start.expired_callback))
 
     # ── Messages ────────────────────────────────────────────────────────
+    # Bottom keyboard buttons (Products / My Orders / Help / Support)
+    menu_regex = "^(" + "|".join(re.escape(label) for label in texts.MENU_BUTTONS) + ")$"
+    application.add_handler(
+        MessageHandler(private & filters.TEXT & filters.Regex(menu_regex), start.menu_button_router)
+    )
     application.add_handler(
         MessageHandler(private & filters.TEXT & ~filters.COMMAND, router.text_router)
     )
