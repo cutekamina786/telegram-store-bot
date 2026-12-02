@@ -611,7 +611,7 @@ async def addkeys_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
     if not context.args:
         await update.message.reply_text(
-            "ℹ️ <b>Usage:</b> <code>/addkeys PRODUCT_ID</code>\nThen send the keys, one per line.",
+            "ℹ️ <b>Usage:</b> <code>/addkeys PRODUCT_ID</code>\nThen send <b>ONE key</b> (a product holds only one key).",
             parse_mode="HTML")
         return
     product = await models.get_product_by_ref(context.args[0])
@@ -620,11 +620,19 @@ async def addkeys_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             f"⚠️ Product <code>{texts.esc(context.args[0])}</code> not found.", parse_mode="HTML")
         return
 
+    # One product = ONE key
+    if await models.get_stock_count(product["id"]) >= 1:
+        await update.message.reply_text(
+            f"⚠️ <b>{texts.esc(product['name'])}</b> already has a key in stock.\n"
+            "A product can hold only <b>ONE key</b>. You can add a new key after this one is sold.",
+            parse_mode="HTML")
+        return
+
     context.user_data.pop("adding_product", None)
     context.user_data["adding_keys_product"] = product["id"]
     await update.message.reply_text(
-        f"📝 <b>Add keys for:</b> {texts.esc(product['name'])}\n"
-        "\nSend the keys now, <b>one per line</b>. (/cancel to stop)", parse_mode="HTML")
+        f"📝 <b>Add key for:</b> {texts.esc(product['name'])}\n"
+        "\nSend the key now — <b>only ONE key</b>. (/cancel to stop)", parse_mode="HTML")
 
 
 async def admin_text_state(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -637,17 +645,26 @@ async def admin_text_state(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     product_id = ud.get("adding_keys_product")
     if product_id:
-        keys = [line.strip() for line in text.splitlines() if line.strip()]
-        if not keys:
-            await update.message.reply_text("⚠️ No valid keys found. Send keys one per line.")
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if not lines:
+            await update.message.reply_text("⚠️ No key found. Send your key (only ONE).")
             return True
-        count = await models.add_digital_keys(product_id, keys)
+        if len(lines) > 1:
+            await update.message.reply_text(
+                "⚠️ <b>Only ONE key can be added to a product.</b>\n"
+                "Send a single key (one line), or /cancel.", parse_mode="HTML")
+            return True
+        if await models.get_stock_count(product_id) >= 1:       # added meanwhile
+            ud.pop("adding_keys_product", None)
+            await update.message.reply_text("⚠️ This product already has a key in stock (only ONE allowed).")
+            return True
+        await models.add_digital_keys(product_id, lines)
         ud.pop("adding_keys_product", None)
         product = await models.get_product(product_id)
         delivered = await delivery.deliver_waiting_orders(context.bot, product_id)
         msg = (
-            f"✅ <b>{count}</b> key(s) added to <b>{texts.esc(product['name'] if product else product_id)}</b>.\n"
-            f"📊 New stock: <b>{await models.get_stock_count(product_id)}</b>"
+            f"✅ Key added to <b>{texts.esc(product['name'] if product else product_id)}</b>.\n"
+            "📊 Stock: <b>1</b>"
         )
         if delivered:
             msg += f"\n📬 Delivered to <b>{delivered}</b> waiting order(s)."
@@ -768,7 +785,7 @@ async def fillproducts_command(update: Update, context: ContextTypes.DEFAULT_TYP
     await update.message.reply_text(
         f"✅ Created <b>{created}</b> new product(s) at {texts.money(price)}.\n"
         f"📦 Active products now: <b>{total}</b>\n"
-        "Add keys to each with <code>/addkeys PRODUCT_ID</code> (a product needs stock to be selectable).",
+        "Add the key of each product with <code>/addkeys PRODUCT_ID</code> (a product needs its key to be selectable).",
         parse_mode="HTML")
 
 
