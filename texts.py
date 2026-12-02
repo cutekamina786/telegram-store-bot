@@ -95,11 +95,11 @@ def welcome_text() -> str:
     return (
         "▪️" + mb("CERTIFIED SHOP") + "▪️\n\n"
         "!!" + mb("NEW COLLECTION") + "!!\n\n"
-        "▪️" + mb("EVERY CATEGORY INCLUDES 8 GROUPS!!!") + "\n\n"
-        "💥" + mb("BUY FULL PACKAGE AND GET 100+ DAILY NEW UPLOADED GROUPS.") + "\n\n"
+        "▪️" + mb("EVERY CATEGORY INCLUDES 8 Books!!!") + "\n\n"
+        "💥" + mb("BUY FULL PACKAGE AND GET 100+ DAILY NEW UPLOADED Pdfs Books.") + "\n\n"
         + mb("ONE TIME PAYMENT PERMANENT ACCESS") + "\n\n"
         + mb("NO EXTRA CHARGE NO EXPIRED LINKS") + "\n\n"
-        + "*" + mb("DAILY NEW VIDEOS UPLOADED") + "✅\n\n"
+        + "*" + mb("DAILY NEW Booms UPLOADED") + "✅\n\n"
 
         + "👑" + mb("CHEAP RATE HIGH COLLECTION") + " 🖥\n"
         + "✔️" + mb("ALL TYPE PAYMENT ACCEPTED") + "💸\n\n"
@@ -117,10 +117,10 @@ def welcome_text() -> str:
         + mb("DM") + " ⤵️⤵️⤵️⤵️⤵️⤵️⤵️\n"
         + "👉" + esc("@YOUR_SELLER_9") + "\n\n"
 
-        + mb("PROOF") + " ⤵️\n"
+        + mb("New books") + " ⤵️\n"
         + mb("https://t.me/+ORCu75ooj2o5ZTZl") + "\n\n"
 
-        + mb("DEMO") + " ⤵️\n"
+        + mb("Old books") + " ⤵️\n"
         + mb("https://t.me/+nYKpkQ3Z1vFmZDk9") + "\n\n"
 
         + mb("SUPPORT") + f" : {esc(SUPPORT_USERNAME)} "
