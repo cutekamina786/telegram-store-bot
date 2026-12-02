@@ -107,13 +107,93 @@ async def seed_data() -> None:
         "emoji": "🎯", "is_active": True, "created_at": now,
     })
 
-    # 64 products, every one ₹399 (change a price later with /Setprice or /Setallprice)
-    TOTAL_PRODUCTS = 64
+    # ─────────────────────────────────────────────────────────────────────
+    #  EDIT HERE: product names (1st line = Product 1, 2nd line = Product 2 ...)
+    #  Replace each "Product-NN Here" with your real name. Keep the quotes and the comma.
+    #  The number of lines = the number of products (add/remove lines as you like).
+    # ─────────────────────────────────────────────────────────────────────
     DEFAULT_PRICE = 399.0
-    catalog = [
-        (f"Product-{i:02d} Here", f"Product-{i:02d} Details Here", DEFAULT_PRICE)
-        for i in range(1, TOTAL_PRODUCTS + 1)
+
+    PRODUCT_NAMES = [
+        "Product-01 Here",        # 1
+        "Product-02 Here",        # 2
+        "Product-03 Here",        # 3
+        "Product-04 Here",        # 4
+        "Product-05 Here",        # 5
+        "Product-06 Here",        # 6
+        "Product-07 Here",        # 7
+        "Product-08 Here",        # 8
+        "Product-09 Here",        # 9
+        "Product-10 Here",        # 10
+        "Product-11 Here",        # 11
+        "Product-12 Here",        # 12
+        "Product-13 Here",        # 13
+        "Product-14 Here",        # 14
+        "Product-15 Here",        # 15
+        "Product-16 Here",        # 16
+        "Product-17 Here",        # 17
+        "Product-18 Here",        # 18
+        "Product-19 Here",        # 19
+        "Product-20 Here",        # 20
+        "Product-21 Here",        # 21
+        "Product-22 Here",        # 22
+        "Product-23 Here",        # 23
+        "Product-24 Here",        # 24
+        "Product-25 Here",        # 25
+        "Product-26 Here",        # 26
+        "Product-27 Here",        # 27
+        "Product-28 Here",        # 28
+        "Product-29 Here",        # 29
+        "Product-30 Here",        # 30
+        "Product-31 Here",        # 31
+        "Product-32 Here",        # 32
+        "Product-33 Here",        # 33
+        "Product-34 Here",        # 34
+        "Product-35 Here",        # 35
+        "Product-36 Here",        # 36
+        "Product-37 Here",        # 37
+        "Product-38 Here",        # 38
+        "Product-39 Here",        # 39
+        "Product-40 Here",        # 40
+        "Product-41 Here",        # 41
+        "Product-42 Here",        # 42
+        "Product-43 Here",        # 43
+        "Product-44 Here",        # 44
+        "Product-45 Here",        # 45
+        "Product-46 Here",        # 46
+        "Product-47 Here",        # 47
+        "Product-48 Here",        # 48
+        "Product-49 Here",        # 49
+        "Product-50 Here",        # 50
+        "Product-51 Here",        # 51
+        "Product-52 Here",        # 52
+        "Product-53 Here",        # 53
+        "Product-54 Here",        # 54
+        "Product-55 Here",        # 55
+        "Product-56 Here",        # 56
+        "Product-57 Here",        # 57
+        "Product-58 Here",        # 58
+        "Product-59 Here",        # 59
+        "Product-60 Here",        # 60
+        "Product-61 Here",        # 61
+        "Product-62 Here",        # 62
+        "Product-63 Here",        # 63
+        "Product-64 Here",        # 64
     ]
+
+    # Products whose price is different: {product number: price}
+    PRICE_OVERRIDES = {
+        # 3: 299.0,
+        # 10: 499.0,
+    }
+
+    catalog = [
+        (name.strip(), f"{name.strip()} Details Here", PRICE_OVERRIDES.get(i, DEFAULT_PRICE))
+        for i, name in enumerate(PRODUCT_NAMES, start=1)
+        if name and name.strip()
+    ]
+    if not catalog:
+        return
 
     first_id = await next_id("products", len(catalog))
     docs = []
