@@ -146,7 +146,7 @@ async def seed_data() -> None:
         "IP/cam Spy❤️‍🔥",        # 29
         "Hidden spy ❤️‍🔥",        # 30
         "Gay boy  C £ P  ❤️‍🔥",        # 31
-        "Boy To boy  (2) ❤️‍🔥",        # 32
+        "Mom S@n ❤️‍🔥",        # 32
         "Girl Feet 🐾 ❤️‍🔥",        # 33
         "Femdom ❤️‍🔥",        # 34
         "Pee/scat❤️‍🔥",        # 35
@@ -156,34 +156,34 @@ async def seed_data() -> None:
         "Mallu Tamil ❤️‍🔥",        # 39
         "Extra Small❤️‍🔥",        # 40
         "Solo girl USA ❤️‍🔥",        # 41
-        "Product-42 Here",        # 42
-        "Product-43 Here",        # 43
-        "Product-44 Here",        # 44
-        "Product-45 Here",        # 45
-        "Product-46 Here",        # 46
-        "Product-47 Here",        # 47
-        "Product-48 Here",        # 48
-        "Product-49 Here",        # 49
-        "Product-50 Here",        # 50
-        "Product-51 Here",        # 51
-        "Product-52 Here",        # 52
-        "Product-53 Here",        # 53
-        "Product-54 Here",        # 54
-        "Product-55 Here",        # 55
-        "Product-56 Here",        # 56
-        "Product-57 Here",        # 57
-        "Product-58 Here",        # 58
-        "Product-59 Here",        # 59
-        "Product-60 Here",        # 60
-        "Product-61 Here",        # 61
-        "Product-62 Here",        # 62
-        "Product-63 Here",        # 63
-        "Product-64 Here",        # 64
+        "Lesb@ian ❤️‍🔥",        # 42
+        "Lesbian 2❤️‍🔥",        # 43
+        "Pee voyuer❤️‍🔥",        # 44
+        "25,000 Special C £ p❤️‍🔥",        # 45
+        "SNAP & INSTA ❤️‍🔥",        # 46
+        "IP/Cam Spy (2)❤️‍🔥",        # 47
+        "𝐈𝐧𝐝𝐢𝐚𝐧 𝐈𝐏-𝐂𝐚𝐦/𝐒𝐩𝐲❤️‍🔥",        # 48
+        "Real R@pes And Drugged ❤️‍🔥",        # 49
+        "𝐊𝐨𝐫𝐞𝐚𝐧 𝐓𝐞𝐞𝐧𝐬❤️‍🔥",        # 50
+        "𝐓𝐚𝐦𝐢𝐥 𝐂𝐏/𝐓𝐞𝐞𝐧❤️‍🔥 ",        # 51
+        "𝐓𝐚𝐧𝐠𝐨 𝐈𝐧𝐝𝐢𝐚𝐧❤️‍🔥",        # 52
+        "𝐀𝐬𝐢𝐚𝐧 𝐎𝐧𝐥𝐲 𝐅𝐚𝐧𝐬❤️‍🔥 ",        # 53
+        "𝐒𝐧𝐚𝐩/𝐈𝐧𝐬𝐭𝐚 𝐋𝐞𝐚𝐤𝐬 2❤️‍🔥",        # 54
+        "𝐂𝐚𝐧𝐝𝐢𝐝 𝐕𝐢𝐝𝐞𝐨𝐬❤️‍🔥",        # 55
+        "𝐀𝐬𝐢𝐚𝐧 𝐓𝐞𝐞𝐧𝐬",        # 56
+        "𝐁𝐃𝐌𝐒 𝐒𝐩𝐞𝐜𝐢𝐚𝐥£❤️‍🔥",        # 57
+        "𝐁𝐫𝐞𝐚𝐬𝐭𝐅𝐞𝐞𝐝𝐢𝐧𝐠❤️‍🔥",        # 58
+        "𝐎𝐦𝐞𝐠𝐥𝐞 𝐒𝐩𝐞𝐜𝐢𝐚𝐥❤️‍🔥",        # 59
+        "Oral Bl0wj0b ❤️‍🔥",        # 60
+        "𝐈𝐧𝐝 𝐃𝐢𝐜𝐤 𝐅𝐥𝐚𝐬𝐡❤️‍🔥",        # 61
+        "𝐃𝐢𝐜𝐤 𝐅𝐥𝐚𝐬𝐡❤️‍🔥",        # 62
+        "𝐀𝐧𝐢𝐦𝐞/𝐀𝐢❤️‍🔥",        # 63
+        "indian virel MMS 10k❤️‍🔥",        # 64
     ]
 
     # Products whose price is different: {product number: price}
     PRICE_OVERRIDES = {
-        # 3: 299.0,
+         1: 99.0,
         # 10: 499.0,
     }
 
