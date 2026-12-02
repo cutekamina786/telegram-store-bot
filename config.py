@@ -42,7 +42,7 @@ if not BOT_TOKEN or BOT_TOKEN == "your_bot_token_here":
     print("ERROR: BOT_TOKEN is not set. Set it as an environment variable or in config.env.")
     sys.exit(1)
 
-_admin_chat_id_raw: str = os.environ.get("ADMIN_CHAT_ID", "") or "1541106002"
+_admin_chat_id_raw: str = os.environ.get("ADMIN_CHAT_ID", "") or ""
 if _admin_chat_id_raw == "your_telegram_chat_id":
     print("ERROR: ADMIN_CHAT_ID is not set.")
     sys.exit(1)
@@ -57,13 +57,13 @@ except ValueError:
 # UPI_ID here is only the FIRST-RUN default. The owner can change it any time
 # from Telegram with:  /Nupi new@upi   (stored in MongoDB, no restart needed).
 
-UPI_ID: str = os.environ.get("UPI_ID", "b7712532@okaxis")
+UPI_ID: str = os.environ.get("UPI_ID", "")
 
 # --- Display Settings ---
 
 CURRENCY_SYMBOL: str = os.environ.get("CURRENCY_SYMBOL", "₹")
 BOT_NAME: str = os.environ.get("BOT_NAME", "VIp Seller Bot")
-SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "@YOUR_SELLER_9")
+SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "")
 
 # --- Auto payment verification (BharatPe merchant API) ---
 # Leave the three BHARATPE_* values empty to run in manual-approval-only mode.
@@ -85,7 +85,7 @@ AUTO_VERIFY_POLL_INTERVAL: int = max(1, _int("AUTO_VERIFY_POLL_INTERVAL", 5)) # 
 
 # --- Database (MongoDB Atlas) ---
 
-MONGODB_URI: str = os.environ.get("MONGODB_URI", "mongodb+srv://developerbro723_db_user:9axC7c7iQm0G3ESO@cluster0.dr8m75m.mongodb.net/?appName=Cluster0") or os.environ.get("DATABASE_URL", "")
+MONGODB_URI: str = os.environ.get("MONGODB_URI", " ") or os.environ.get("DATABASE_URL", "")
 if not MONGODB_URI:
     print("ERROR: MONGODB_URI is not set. Set it as an environment variable or in config.env.")
     sys.exit(1)
