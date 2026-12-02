@@ -184,7 +184,7 @@ async def seed_data() -> None:
     # Products whose price is different: {product number: price}
     PRICE_OVERRIDES = {
          1: 99.0,
-        # 10: 499.0,
+         2: 02.0,
     }
 
     catalog = [
