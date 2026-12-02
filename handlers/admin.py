@@ -11,6 +11,7 @@ from telegram.ext import ContextTypes
 
 import config
 import models
+import plans as plans_mod
 import qrtools
 import texts
 import verifier
@@ -97,8 +98,7 @@ async def approve_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await _append_edit(query, _already_text(order))
         return
 
-    tail = "🔑 Key delivered to the customer." if res["key"] else \
-        "⚠️ No keys in stock — add keys with /addkeys (waiting orders are delivered automatically) or use /sendkey."
+    tail = _delivery_tail(res, with_sendkey=True)
     await _append_edit(query, f"✅ <b>APPROVED</b>\n{tail}")
 
 
@@ -129,6 +129,17 @@ async def reject_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     )
 
 
+def _delivery_tail(res: dict, with_sendkey: bool = False) -> str:
+    if res.get("complete"):
+        return "🔑 Order delivered to the customer."
+    got = sum(1 for it in plans_mod.order_items(res["order"]) if it.get("key"))
+    total = len(plans_mod.order_items(res["order"]))
+    base = (f"⚠️ Delivered {got}/{total} product(s) — the rest have no stock. "
+            if got else "⚠️ No keys in stock. ")
+    base += "Add keys with /addkeys (waiting orders are delivered automatically)"
+    return base + (" or use /sendkey." if with_sendkey else ".")
+
+
 def _already_text(order: dict) -> str:
     status = order["status"]
     if status in ("APPROVED", "DELIVERED"):
@@ -141,6 +152,19 @@ def _already_text(order: dict) -> str:
 # /status  and  /approval  (second + LAST decision, with confirmation)
 # ═════════════════════════════════════════════════════════════════════════════
 
+def _status_products(order: dict) -> list:
+    items = plans_mod.order_items(order)
+    if len(items) == 1:
+        return [f"📦 Product: {texts.esc(items[0].get('product_name'))} "
+                f"(ID: <code>{texts.esc(items[0].get('product_code') or items[0].get('product_id'))}</code>)"]
+    delivered = sum(1 for it in items if it.get("key"))
+    lines = [f"📦 Order type: {texts.esc(order.get('plan_label'))} — {len(items)} products "
+             f"({delivered} delivered)"]
+    if len(items) <= 10:
+        lines += texts.items_lines(order)
+    return lines
+
+
 def _status_card(order: dict) -> str:
     status = order["status"].upper()
     uname = order.get("username")
@@ -151,7 +175,7 @@ def _status_card(order: dict) -> str:
         f"🆔 Order ID: <code>{texts.esc(order['order_code'])}</code>  (#{order['id']})",
         f"📋 Status: {texts.status_icon(status)} <b>{status}</b> — {texts.STATUS_LABEL.get(status, status)}",
         f"🤖 {texts.auto_verify_line(order)}",
-        f"📦 Product: {texts.esc(order.get('product_name'))}",
+        *_status_products(order),
         f"💰 Amount: {texts.money(order['total_price'])}",
         f"🔢 UTR: <code>{texts.esc(order.get('utr') or '-')}</code>",
         f"👤 Customer: {texts.esc(order.get('first_name'))} ({handle}) • <code>{order['user_id']}</code>",
@@ -159,7 +183,7 @@ def _status_card(order: dict) -> str:
     ]
     if order.get("dup_utr_of"):
         lines.append(f"⚠️ UTR already used on order <code>{texts.esc(order['dup_utr_of'])}</code>")
-    if status == "DELIVERED":
+    if status == "DELIVERED" and not plans_mod.is_multi(order):
         lines.append(f"🔑 Key: <code>{texts.esc(order.get('delivered_key'))}</code>")
 
     lines.append("")
@@ -258,8 +282,7 @@ async def approval_confirm_callback(update: Update, context: ContextTypes.DEFAUL
     if not res:
         await _append_edit(query, _already_text(before))
         return
-    tail = "🔑 Key delivered to the customer." if res["key"] else \
-        "⚠️ No keys in stock — add keys with /addkeys (waiting orders are delivered automatically)."
+    tail = _delivery_tail(res)
     await _append_edit(query, f"✅ <b>FINAL: APPROVED</b>\n{tail}\n🔒 No further action possible.")
 
 
@@ -367,9 +390,19 @@ async def sendkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await update.message.reply_text(f"⚠️ Order <code>{texts.esc(ref)}</code> not found.", parse_mode="HTML")
         return
 
+    order = await models.ensure_items(order)
+    items = order["items"]
+    index = next((i for i, it in enumerate(items) if not it.get("key")), None)
+    if index is None:
+        await update.message.reply_text(
+            f"ℹ️ Order <code>{order['order_code']}</code> already has all keys delivered.", parse_mode="HTML")
+        return
+    complete = sum(1 for it in items if not it.get("key")) == 1
+
     done = await models.transition_order(
         order["order_code"], ["APPROVED", "PENDING"],
-        {"status": "DELIVERED", "delivered_key": key_value, "delivered_at": _now(),
+        {"status": "DELIVERED" if complete else "APPROVED",
+         "delivered_at": _now() if complete else None,
          "final_locked": True, "approval_source": order.get("approval_source") or "owner"},
     )
     if not done:
@@ -377,13 +410,20 @@ async def sendkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             f"⚠️ Order <code>{order['order_code']}</code> is <b>{order['status']}</b>. "
             "Keys can only be sent for PENDING or APPROVED orders.", parse_mode="HTML")
         return
-    done = (await models._with_product_names([done]))[0]
-    await delivery.safe_send(
-        context.bot, done["user_id"],
-        texts.delivered_user(done, key_value, done.get("approval_source") or "owner"),
+
+    await models.set_item_key(order["order_code"], index, key_value)
+    keys = [it.get("key") for it in items if it.get("key")] + [key_value]
+    await models.update_order(order["order_code"], {"delivered_key": "\n".join(keys)})
+    fresh = await models.get_order_by_code(order["order_code"])
+    await delivery.send_messages(
+        context.bot, fresh["user_id"],
+        texts.delivered_messages(fresh, fresh.get("approval_source") or "owner", only_indexes=[index]),
     )
+    left = sum(1 for it in plans_mod.order_items(fresh) if not it.get("key"))
     await update.message.reply_text(
-        f"✅ Key delivered for order <code>{done['order_code']}</code>.", parse_mode="HTML")
+        f"✅ Key delivered for order <code>{fresh['order_code']}</code>."
+        + (f"\n⏳ {left} product(s) of this order still need a key (use /sendkey again)." if left else ""),
+        parse_mode="HTML")
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -634,6 +674,102 @@ async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     had = context.user_data.pop("adding_keys_product", None) or context.user_data.pop("adding_product", None)
     context.user_data.pop("adding_product", None)
     await update.message.reply_text("↩️ Cancelled." if had else "Nothing to cancel.")
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Plans (bundle prices) + bulk product helpers
+# ═════════════════════════════════════════════════════════════════════════════
+
+async def plans_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/plans — show the 5 order types and their prices."""
+    if not _is_admin(update):
+        await _deny(update)
+        return
+    available = len(await models.get_available_products())
+    lines = ["🎁 <b>Order plans</b>", ""]
+    for p in await models.get_plans():
+        if p["max"] == 1:
+            rule = "any 1 product — normal product price"
+        elif p["max"] is None:
+            rule = f"all {available} available products — special price {texts.money(p['price'])}"
+        else:
+            rule = f"any {p['max']} products — special price {texts.money(p['price'])}"
+        lines.append(f"{p['emoji']} <b>{texts.esc(p['label'])}</b> (<code>{p['key']}</code>): {rule}")
+    lines += ["", "Change a special price: <code>/Setplanprice double 699</code>"]
+    await update.message.reply_text("\n".join(lines), parse_mode="HTML")
+
+
+async def setplanprice_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/Setplanprice KEY PRICE  (keys: double, triple, five, all)"""
+    if not _is_admin(update):
+        await _deny(update)
+        return
+    keys = [p["key"] for p in plans_mod.DEFAULT_PLANS if p["price"] is not None]
+    if not context.args or len(context.args) < 2:
+        await update.message.reply_text(
+            "ℹ️ <b>Usage:</b> <code>/Setplanprice KEY PRICE</code>\n"
+            f"Keys: <code>{', '.join(keys)}</code>\nExample: <code>/Setplanprice double 699</code>",
+            parse_mode="HTML")
+        return
+    key = context.args[0].lower()
+    price = _parse_price(context.args[1])
+    if key not in keys:
+        await update.message.reply_text(f"⚠️ Unknown plan. Use one of: {', '.join(keys)}")
+        return
+    if price is None:
+        await update.message.reply_text("⚠️ Invalid price.")
+        return
+    await models.set_plan_price(key, price)
+    await update.message.reply_text(
+        f"✅ Plan <b>{key}</b> special price is now <b>{texts.money(price)}</b> (live immediately).",
+        parse_mode="HTML")
+
+
+async def setallprice_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/Setallprice 399 — same price for every active product."""
+    if not _is_admin(update):
+        await _deny(update)
+        return
+    price = _parse_price(context.args[0]) if context.args else None
+    if price is None:
+        await update.message.reply_text("ℹ️ <b>Usage:</b> <code>/Setallprice 399</code>", parse_mode="HTML")
+        return
+    products = await models.get_active_products()
+    for p in products:
+        await models.update_product(p["id"], {"price": price})
+    await update.message.reply_text(
+        f"✅ Price of <b>{len(products)}</b> product(s) set to <b>{texts.money(price)}</b>.", parse_mode="HTML")
+
+
+async def fillproducts_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/Fillproducts [COUNT] [PRICE] — create the missing 'Product-NN Here' products (default 64, ₹399)."""
+    if not _is_admin(update):
+        await _deny(update)
+        return
+    try:
+        count = int(context.args[0]) if context.args else 64
+    except ValueError:
+        count = 0
+    price = _parse_price(context.args[1]) if len(context.args) > 1 else 399.0
+    if not 1 <= count <= 90 or price is None:
+        await update.message.reply_text(
+            "ℹ️ <b>Usage:</b> <code>/Fillproducts 64 399</code> (count 1–90)", parse_mode="HTML")
+        return
+
+    existing = {p["name"] for p in await models.get_active_products()}
+    created = 0
+    for i in range(1, count + 1):
+        name = f"Product-{i:02d} Here"
+        if name in existing:
+            continue
+        await models.add_product(name, price, f"Product-{i:02d} Details Here", at_top=False)
+        created += 1
+    total = len(await models.get_active_products())
+    await update.message.reply_text(
+        f"✅ Created <b>{created}</b> new product(s) at {texts.money(price)}.\n"
+        f"📦 Active products now: <b>{total}</b>\n"
+        "Add keys to each with <code>/addkeys PRODUCT_ID</code> (a product needs stock to be selectable).",
+        parse_mode="HTML")
 
 
 # ═════════════════════════════════════════════════════════════════════════════

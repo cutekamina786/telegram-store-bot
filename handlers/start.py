@@ -13,19 +13,20 @@ from handlers.ui import btn
 
 logger = logging.getLogger(__name__)
 
-MAX_PRODUCT_BUTTONS = 95  # Telegram allows 100 inline buttons per message
-
-
 async def build_main_keyboard() -> InlineKeyboardMarkup:
-    """ALL active products as inline buttons (newest first) + My Orders / Support."""
-    products = await models.get_active_products()
-    stock = await models.get_stock_counts()
+    """The 5 order types (Single / Double / Triple / 5 Order / All Select) + My Orders / Support."""
+    plans = await models.get_plans()
+    available = len(await models.get_available_products())
 
     rows = []
-    for p in products[:MAX_PRODUCT_BUTTONS]:
-        dot = "🟢" if stock.get(p["id"], 0) > 0 else "🔴"
-        label = f"{dot} {p['name']} — {CURRENCY_SYMBOL}{texts.fmt_price(p['price'])}"
-        rows.append([btn(label, f"prod_{p['id']}")])
+    for plan in plans:
+        if plan["key"] == "single":
+            label = f"{plan['emoji']} {plan['label']} — Any 1 product"
+        elif plan["max"] is None:
+            label = f"{plan['emoji']} {plan['label']} — All {available} for {CURRENCY_SYMBOL}{texts.fmt_price(plan['price'])}"
+        else:
+            label = f"{plan['emoji']} {plan['label']} — Any {plan['max']} for {CURRENCY_SYMBOL}{texts.fmt_price(plan['price'])}"
+        rows.append([btn(label, f"plan_{plan['key']}")])
 
     rows.append([btn("📦 My Orders", "myorders"), btn("💬 Support", "support")])
     return InlineKeyboardMarkup(rows)

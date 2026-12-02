@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, Optional
 from telegram.error import TelegramError
 
 import models
+import plans as plans_mod
 import texts
 from handlers.ui import btn
 from telegram import InlineKeyboardMarkup
@@ -37,21 +38,49 @@ async def safe_send(bot, chat_id: int, text: str, **kwargs) -> bool:
         return False
 
 
+async def send_messages(bot, chat_id: int, messages, reply_markup=None) -> None:
+    """Send several messages in order; the buttons go under the last one."""
+    for i, text in enumerate(messages):
+        last = i == len(messages) - 1
+        await safe_send(bot, chat_id, text, reply_markup=reply_markup if last else None)
+
+
 async def _deliver_key_to_order(bot, order: Dict[str, Any], source: str,
-                                reapproved: bool = False) -> Optional[str]:
-    """Claim a key for an APPROVED order and send it. Returns the key or None (no stock)."""
-    key = await models.claim_available_key(order["product_id"], order["id"])
-    if not key:
-        return None
-    await models.set_order_delivered_key(order["id"], key["key_value"])
-    await models.update_order(order["order_code"], {"status": "DELIVERED", "delivered_at": _now()})
+                                reapproved: bool = False) -> bool:
+    """
+    Give every product of an APPROVED order its key (one key per product, taken
+    atomically from stock). Products without stock stay waiting.
+    Returns True when the WHOLE order is delivered.
+    """
+    order = await models.ensure_items(order)
+    items = order["items"]
+    delivered_now = []
+    for i, it in enumerate(items):
+        if it.get("key"):
+            continue
+        key = await models.claim_available_key(it["product_id"], order["id"])
+        if not key:
+            continue            # no stock for this product right now
+        await models.set_item_key(order["order_code"], i, key["key_value"])
+        it["key"] = key["key_value"]
+        delivered_now.append(i)
+
+    if not delivered_now:
+        return False
+
+    complete = all(it.get("key") for it in items)
+    fields = {"delivered_key": "\n".join(it["key"] for it in items if it.get("key"))}
+    if complete:
+        fields.update({"status": "DELIVERED", "delivered_at": _now()})
+    await models.update_order(order["order_code"], fields)
+
     fresh = await models.get_order_by_code(order["order_code"]) or order
-    await safe_send(
+    await send_messages(
         bot, order["user_id"],
-        texts.delivered_user(fresh, key["key_value"], source, reapproved),
+        texts.delivered_messages(fresh, source, reapproved, only_indexes=delivered_now),
         reply_markup=_menu_markup(),
     )
-    return key["key_value"]
+    return complete
 
 
 async def approve_and_deliver(bot, code: str, *, source: str, from_statuses: Iterable[str],
@@ -77,11 +106,14 @@ async def approve_and_deliver(bot, code: str, *, source: str, from_statuses: Ite
         return None
     order = (await models._with_product_names([order]))[0]
 
-    key = await _deliver_key_to_order(bot, order, source, reapproved)
-    if key is None:
+    complete = await _deliver_key_to_order(bot, order, source, reapproved)
+    fresh = await models.get_order_by_code(order["order_code"]) or order
+    if not complete and not any(it.get("key") for it in plans_mod.order_items(fresh)):
+        # nothing could be delivered (no stock at all) -> tell the customer it is being prepared
         await safe_send(bot, order["user_id"], texts.approved_no_stock_user(order, source),
                         reply_markup=_menu_markup())
-    return {"order": order, "key": key}
+    # "key" is kept in the result for the owner message: True/None style flag + text
+    return {"order": fresh, "key": fresh.get("delivered_key") if complete else None, "complete": complete}
 
 
 async def reject_order(bot, code: str, *, from_statuses: Iterable[str],
@@ -105,8 +137,12 @@ async def deliver_waiting_orders(bot, product_id: int) -> int:
         order = await models.get_order_by_code(o["order_code"])
         if not order:
             continue
-        key = await _deliver_key_to_order(bot, order, order.get("approval_source") or "owner")
-        if key is None:
+        before = sum(1 for it in plans_mod.order_items(order) if it.get("key"))
+        await _deliver_key_to_order(bot, order, order.get("approval_source") or "owner")
+        fresh = await models.get_order_by_code(o["order_code"])
+        after = sum(1 for it in plans_mod.order_items(fresh) if it.get("key")) if fresh else before
+        if after > before:
+            delivered += 1
+        elif await models.get_stock_count(product_id) == 0:
             break  # stock finished
-        delivered += 1
     return delivered

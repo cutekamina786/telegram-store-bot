@@ -4,6 +4,7 @@ from telegram import Update, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
 import models
+import plans as plans_mod
 import texts
 from handlers.ui import btn
 
@@ -67,23 +68,39 @@ async def order_detail_callback(update: Update, context: ContextTypes.DEFAULT_TY
     text = (
         f"🧾 <b>Order {texts.esc(order['order_code'])}</b>\n"
         "\n"
-        f"📦 Product: <b>{texts.esc(order.get('product_name'))}</b>\n"
+        f"{texts.products_summary(order)}\n"
         f"💰 Amount: <b>{texts.money(order['total_price'])}</b>\n"
         f"📋 Status: {texts.status_icon(status)} <b>{texts.STATUS_LABEL.get(status, status)}</b>\n"
         f"🕐 Placed: {texts.fmt_time(order.get('created_at'))}\n"
     )
 
-    if status == "DELIVERED" and order.get("delivered_key"):
+    extra_chunks = []
+    items = plans_mod.order_items(order)
+    delivered = [it for it in items if it.get("key")]
+    if status in ("DELIVERED", "APPROVED") and delivered and len(items) == 1:
         text += (
             "\n━━━━━━━━━━━━━━━━━━\n"
             "🔑 <b>Here is Your reward:</b>\n"
-            f"<code>{texts.esc(order['delivered_key'])}</code>\n"
+            f"<code>{texts.esc(delivered[0]['key'])}</code>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "\n<i>Tap the link above to copy it.</i>"
         )
+    elif status in ("DELIVERED", "APPROVED") and delivered:
+        lines = texts.items_lines(order, with_keys=True, only_with_keys=True)
+        pending = len(items) - len(delivered)
+        parts = plans_mod.chunk_lines(lines, limit=3300)
+        text += "\n━━━━━━━━━━━━━━━━━━\n" + parts[0]
+        if pending:
+            text += f"\n\n⏳ <i>{pending} more product(s) will be sent shortly.</i>"
+        extra_chunks = parts[1:]
     elif status == "REJECTED":
         text += "\nℹ️ <i>Your payment was not verified. Contact support if you believe this is an mistake.</i>"
     elif status == "PENDING":
         text += "\n⏳ <i>The owner is checking your payment. Please wait...</i>"
 
-    await query.edit_message_text(text, parse_mode="HTML", reply_markup=back)
+    await query.edit_message_text(text, parse_mode="HTML", reply_markup=back if not extra_chunks else None)
+    for i, chunk in enumerate(extra_chunks):
+        await context.bot.send_message(
+            query.message.chat_id, chunk, parse_mode="HTML",
+            reply_markup=back if i == len(extra_chunks) - 1 else None,
+        )

@@ -18,6 +18,7 @@ from telegram.ext import ContextTypes
 
 import config
 import models
+import plans as plans_mod
 import texts
 import verifier
 from config import ADMIN_CHAT_ID
@@ -236,6 +237,21 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE, code: st
 # Owner notification
 # ═════════════════════════════════════════════════════════════════════════════
 
+_INLINE_ITEMS_MAX = 6   # more products than this -> the list is sent as separate message(s)
+
+
+def _product_section(order: dict) -> list:
+    items = plans_mod.order_items(order)
+    if len(items) == 1:
+        it = items[0]
+        return [f"📦 Product: <b>{texts.esc(it.get('product_name'))}</b> "
+                f"(ID: <code>{texts.esc(it.get('product_code') or it.get('product_id'))}</code>)"]
+    head = [f"📦 Order type: <b>{texts.esc(order.get('plan_label'))}</b> — {len(items)} products"]
+    if len(items) <= _INLINE_ITEMS_MAX:
+        return head + texts.items_lines(order)
+    return head + ["📋 Full product list is in the message above ⬆️"]
+
+
 def owner_summary(order: dict, headline: str, key: Optional[str] = None) -> str:
     uname = order.get("username")
     handle = f"@{texts.esc(uname)}" if uname and uname != "N/A" else "no username"
@@ -246,8 +262,7 @@ def owner_summary(order: dict, headline: str, key: Optional[str] = None) -> str:
         "",
         f"🧾 Order No: <b>#{order['id']}</b>",
         f"🆔 Order ID: <code>{texts.esc(order['order_code'])}</code>",
-        f"📦 Product: <b>{texts.esc(order.get('product_name'))}</b> "
-        f"(ID: <code>{texts.esc(order.get('product_code') or order['product_id'])}</code>)",
+        *_product_section(order),
         f"💰 Amount: <b>{texts.money(order['total_price'])}</b>",
         f"🔢 UTR / Txn ID: <code>{texts.esc(order.get('utr') or '-')}</code>",
         f"👤 Customer: {texts.esc(order.get('first_name'))} ({handle})",
@@ -262,8 +277,10 @@ def owner_summary(order: dict, headline: str, key: Optional[str] = None) -> str:
         lines.append(f"🔁 Auto-verify attempts: {attempts}/{config.AUTO_VERIFY_MAX_ATTEMPTS}")
     if order.get("dup_utr_of"):
         lines.append(f"⚠️ <b>This UTR was already used on order</b> <code>{texts.esc(order['dup_utr_of'])}</code>")
-    if key:
+    if key and not plans_mod.is_multi(order):
         lines += ["", f"🔑 Delivered key: <code>{texts.esc(key)}</code>"]
+    elif key:
+        lines += ["", "🔑 All keys were delivered to the customer."]
     return "\n".join(lines)
 
 
@@ -287,6 +304,14 @@ async def _notify_owner(bot, order: dict, needs_action: bool, key: Optional[str]
                         await bot.send_photo(ADMIN_CHAT_ID, order["payment_proof_file_id"])
                 except TelegramError:
                     pass
+
+    # Long product list (e.g. All Select) -> separate message(s) BEFORE the summary
+    if len(plans_mod.order_items(order)) > _INLINE_ITEMS_MAX:
+        lines = texts.items_lines(order)
+        for i, chunk in enumerate(plans_mod.chunk_lines(lines, limit=3500)):
+            title = (f"📋 <b>Products in order</b> <code>{texts.esc(order['order_code'])}</code>\n\n"
+                     if i == 0 else "")
+            await delivery.safe_send(bot, ADMIN_CHAT_ID, title + chunk)
 
     if needs_action:
         headline = "🔔 <b>NEW ORDER — manual approval needed</b>"

@@ -8,6 +8,7 @@ from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 import models
+import plans as plans_mod
 import qrtools
 import texts
 from config import BOT_NAME
@@ -17,7 +18,8 @@ from handlers.ui import btn
 logger = logging.getLogger(__name__)
 
 
-async def show_payment_page(update: Update, context: ContextTypes.DEFAULT_TYPE, product: dict) -> None:
+async def show_payment_page(update: Update, context: ContextTypes.DEFAULT_TYPE,
+                            products: list, plan: dict, price: float) -> None:
     """Create a fresh order (random 7-char Order ID) and show the payment page."""
     query = update.callback_query
     user = update.effective_user
@@ -26,26 +28,34 @@ async def show_payment_page(update: Update, context: ContextTypes.DEFAULT_TYPE, 
     await models.cancel_user_open_orders(user.id)
     order = await models.create_draft_order(
         user_id=user.id, username=user.username or "N/A",
-        first_name=user.first_name or "Customer", product=product,
+        first_name=user.first_name or "Customer",
+        products=products, plan=plan, total_price=price,
     )
 
     upi_id = await models.get_upi_id()   # runtime setting (/Nupi)
-    caption = texts.payment_caption(order, product, upi_id)
+    caption, extra_lines = texts.payment_caption(order, upi_id)
     markup = InlineKeyboardMarkup([
         [btn("✅ I Have Paid", f"paid_{order['order_code']}")],
         [btn("❌ Cancel", f"cancel_{order['order_code']}")],
     ])
 
-    # The product list message is replaced by the payment page
+    # The selection screen is replaced by the payment page
     try:
         await query.message.delete()
     except TelegramError:
         pass
 
+    chat_id = query.message.chat_id
     await qrtools.send_payment_page(
-        context.bot, query.message.chat_id, caption, markup,
+        context.bot, chat_id, caption, markup,
         upi_id=upi_id, amount=order["total_price"], payee=BOT_NAME, order_code=order["order_code"],
     )
+
+    # Big orders: the full product list does not fit in the photo caption -> send it separately
+    if extra_lines:
+        for i, chunk in enumerate(plans_mod.chunk_lines(extra_lines, limit=3500)):
+            title = f"📦 <b>Your selected products</b> — Order <code>{texts.esc(order['order_code'])}</code>\n\n" if i == 0 else ""
+            await context.bot.send_message(chat_id, title + chunk, parse_mode="HTML")
 
 
 async def paid_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
