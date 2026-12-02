@@ -438,7 +438,7 @@ def admin_help_text() -> str:
         "<b>Products</b>\n"
         "• <code>/Addproduct Name | Price</code> — add a product (ID is auto-generated, it appears at the TOP of the list)\n"
         "   Example: <code>/Addproduct King Mod — 3 Day | 450</code>\n"
-        "• <code>/addkeys PRODUCT_ID</code> — then send keys, one per line\n"
+        "• <code>/addkeys PRODUCT_ID</code> — then send the key (only ONE key per product)\n"
         "• <code>/RemoveProduct PRODUCT_ID</code> — remove a product (asks Yes/No)\n"
         "• <code>/Setprice PRODUCT_ID 99</code> — change price\n"
         "• <code>/Rename PRODUCT_ID New Name</code> — change name\n"
