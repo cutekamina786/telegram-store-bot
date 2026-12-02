@@ -115,47 +115,47 @@ async def seed_data() -> None:
     DEFAULT_PRICE = 399.0
 
     PRODUCT_NAMES = [
-        "Product-01 Here",        # 1
-        "Product-02 Here",        # 2
-        "Product-03 Here",        # 3
-        "Product-04 Here",        # 4
-        "Product-05 Here",        # 5
-        "Product-06 Here",        # 6
-        "Product-07 Here",        # 7
-        "Product-08 Here",        # 8
-        "Product-09 Here",        # 9
-        "Product-10 Here",        # 10
-        "Product-11 Here",        # 11
-        "Product-12 Here",        # 12
-        "Product-13 Here",        # 13
-        "Product-14 Here",        # 14
-        "Product-15 Here",        # 15
-        "Product-16 Here",        # 16
-        "Product-17 Here",        # 17
-        "Product-18 Here",        # 18
-        "Product-19 Here",        # 19
-        "Product-20 Here",        # 20
-        "Product-21 Here",        # 21
-        "Product-22 Here",        # 22
-        "Product-23 Here",        # 23
-        "Product-24 Here",        # 24
-        "Product-25 Here",        # 25
-        "Product-26 Here",        # 26
-        "Product-27 Here",        # 27
-        "Product-28 Here",        # 28
-        "Product-29 Here",        # 29
-        "Product-30 Here",        # 30
-        "Product-31 Here",        # 31
-        "Product-32 Here",        # 32
-        "Product-33 Here",        # 33
-        "Product-34 Here",        # 34
-        "Product-35 Here",        # 35
-        "Product-36 Here",        # 36
-        "Product-37 Here",        # 37
-        "Product-38 Here",        # 38
-        "Product-39 Here",        # 39
-        "Product-40 Here",        # 40
-        "Product-41 Here",        # 41
+        "Mix New channel price 99",        # 1
+        "Dad Daught£r❤️‍🔥",        # 2
+        "Fu'ckïng C £ P k!d ❤️‍🔥",        # 3
+        "R@pe Force ❤️‍🔥",        # 4
+        "Und@erAge Teen ❤️‍🔥",        # 5
+        "Real Teen k!d ❤️‍🔥",        # 6
+        "Brother Sister New ❤️‍🔥",        # 7
+        "Desi x Punjabi Leak❤️‍🔥",        # 8
+        "Vip C £ P k!d ❤️‍🔥",        # 9
+        "Indian New k!d C £ P❤️‍🔥",        # 10
+        "Indian Desi special ❤️‍🔥",        # 11
+        "Indian Leaks ❤️‍🔥",        # 12
+        "Indian Special Vip❤️‍🔥",        # 13
+        "Sis bro k!d New ❤️‍🔥",        # 14
+        "Sister brother 2 ❤️‍🔥",        # 15
+        "Hard£C0re C £ l❤️‍🔥",        # 16
+        "Brazil/latino ( black )❤️‍🔥",        # 17
+        "Brazil/latino 2❤️‍🔥",        # 18
+        "Long deturation C £ P❤️‍🔥",        # 19
+        "Full C £ P k!d series ❤️‍🔥",        # 20
+        "School teen (1)❤️‍🔥",        # 21
+        "School Leaks (2)❤️‍🔥",        # 22
+        "School College (3)❤️‍🔥",        # 23
+        "School Girls (4)❤️‍🔥",        # 24
+        "Sleeping T££ns❤️‍🔥",        # 25
+        "Vintage C £ P ❤️‍🔥",        # 26
+        "Zoo Animal C £ P❤️‍🔥",        # 27
+        "Animal with girl.❤️‍🔥",        # 28
+        "IP/cam Spy❤️‍🔥",        # 29
+        "Hidden spy ❤️‍🔥",        # 30
+        "Gay boy  C £ P  ❤️‍🔥",        # 31
+        "Boy To boy  (2) ❤️‍🔥",        # 32
+        "Girl Feet 🐾 ❤️‍🔥",        # 33
+        "Femdom ❤️‍🔥",        # 34
+        "Pee/scat❤️‍🔥",        # 35
+        "pee/scat (2)❤️‍🔥",        # 36
+        "Cubby Fat  T££n❤️‍🔥",        # 37
+        "Punjabi VIP❤️‍🔥",        # 38
+        "Mallu Tamil ❤️‍🔥",        # 39
+        "Extra Small❤️‍🔥",        # 40
+        "Solo girl USA ❤️‍🔥",        # 41
         "Product-42 Here",        # 42
         "Product-43 Here",        # 43
         "Product-44 Here",        # 44
