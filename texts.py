@@ -94,13 +94,37 @@ def auto_verify_line(order: dict) -> str:
 def welcome_text() -> str:
     return (
         "▪️" + mb("CERTIFIED SHOP") + "▪️\n\n"
-        "!!" + mb("NEW COLLECTION ") + "!!\n\n"
-        "▪️" + mb("EVERY CATEGORY INCLUDES 8 GROUPS!!!")+"\n\n"
+        "!!" + mb("NEW COLLECTION") + "!!\n\n"
+        "▪️" + mb("EVERY CATEGORY INCLUDES 8 GROUPS!!!") + "\n\n"
         "💥" + mb("BUY FULL PACKAGE AND GET 100+ DAILY NEW UPLOADED GROUPS.") + "\n\n"
         + mb("ONE TIME PAYMENT PERMANENT ACCESS") + "\n\n"
         + mb("NO EXTRA CHARGE NO EXPIRED LINKS") + "\n\n"
-        "*" + mb("DAILY NEW VIDEOS UPLOADED") + "✅\n\n"
-        + mb("SUPPORT") + f" : {esc(SUPPORT_USERNAME)} Send /Help For more help."
+        + "*" + mb("DAILY NEW VIDEOS UPLOADED") + "✅\n\n"
+
+        + "👑" + mb("CHEAP RATE HIGH COLLECTION") + " 🖥\n"
+        + "✔️" + mb("ALL TYPE PAYMENT ACCEPTED") + "💸\n\n"
+
+        + mb("1 CHANNEL - ₹399 / 10 USDT") + "\n"
+        + mb("2 CHANNEL - ₹699 / 17 USDT") + "\n"
+        + mb("3 CHANNEL - ₹899 / 19 USDT") + "\n"
+        + mb("5 CHANNEL - ₹1199 / 30 USDT") + "\n"
+        + mb("20 CHANNEL - ₹1999 / 99 USDT") + "\n"
+        + mb("ALL 64 CHANNEL - ₹5000") + "\n\n"
+
+        + "👑" + mb("LIFETIME MEMBERSHIP STARTING JUST ₹99") + "👑\n\n"
+
+        + mb("SELECT YOUR FAVOURITE") + "\n"
+        + mb("DM") + " ⤵️⤵️⤵️⤵️⤵️⤵️⤵️\n"
+        + "👉" + esc("@YOUR_SELLER_9") + "\n\n"
+
+        + mb("PROOF") + " ⤵️\n"
+        + mb("https://t.me/+ORCu75ooj2o5ZTZl") + "\n\n"
+
+        + mb("DEMO") + " ⤵️\n"
+        + mb("https://t.me/+nYKpkQ3Z1vFmZDk9") + "\n\n"
+
+        + mb("SUPPORT") + f" : {esc(SUPPORT_USERNAME)} "
+        + mb("Send /Help For More Details.")
     )
 
 
