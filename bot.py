@@ -1,9 +1,3 @@
-"""
-Telegram Digital Store Bot — Main Entry Point
-
-Initializes the database, registers all handlers, and starts polling.
-"""
-
 import logging
 import os
 import re
