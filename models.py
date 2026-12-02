@@ -134,6 +134,20 @@ async def save_selection(user_id: int, plan_key: str, selected: List[int]) -> No
     )
 
 
+async def reset_selection(user_id: int, carry=None, with_single: bool = False) -> None:
+    """
+    Start a fresh multi-buy session. `carry` = product ids that start already selected
+    (the product the customer was buying alone); `with_single` = show "Single Buy" in the plan menu.
+    """
+    db = await get_db()
+    await db.selections.update_one(
+        {"_id": user_id},
+        {"$set": {"plan": None, "selected": [], "carry": list(carry or []),
+                  "with_single": bool(with_single), "updated_at": _now()}},
+        upsert=True,
+    )
+
+
 async def pop_selection(user_id: int) -> Optional[Dict[str, Any]]:
     """Atomically take (and remove) the user's selection - protects against double-tapping Next."""
     db = await get_db()

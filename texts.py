@@ -381,9 +381,10 @@ def help_text() -> str:
     return (
         "📖 <b>How to buy — step by step</b>\n"
         "\n"
-        "1️⃣ <b>Choose your order type</b> — send /start and pick Single Buy, Double, Triple, 5 Order or All Select.\n"
-        "   Then tap the products you want (✅ = selected, ✖️ = not selected) and press <b>Next ➡️</b>.\n"
-        "   Bundles (2 / 3 / 5 / All) get a <b>special price</b> 🎁\n"
+        "1️⃣ <b>Select the product</b> — send /start and tap the product you want (Single Buy).\n"
+        "   Want more? Tap <b>🛒 Buy Multiple Together</b> (or <b>➕ Add More Products</b> on the payment page), "
+        "choose Double / Triple / 5 Order / All Select, tap the products (✅ = selected, ✖️ = not selected) "
+        "and press <b>Next ➡️</b>. Bundles get a <b>special price</b> 🎁\n"
         "\n"
         "2️⃣ <b>Pay</b> — scan the QR code or copy the UPI ID shown on the payment page and pay the exact amount.\n"
         "\n"

@@ -146,6 +146,12 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(start.support_callback, pattern=r"^support$"))
     application.add_handler(CallbackQueryHandler(start.noop_callback, pattern=r"^noop$"))
 
+    # Single buy (tap a product) + Buy Multiple Together + Add More Products
+    application.add_handler(CallbackQueryHandler(browse.product_callback, pattern=r"^prod_\d+$"))
+    application.add_handler(CallbackQueryHandler(start.multi_callback, pattern=r"^multi$"))
+    application.add_handler(CallbackQueryHandler(browse.multiback_callback, pattern=r"^multiback$"))
+    application.add_handler(CallbackQueryHandler(cart.addmore_callback, pattern=r"^addmore_[A-Za-z0-9]+$"))
+
     # Order type + product selection (✅ / ✖️ toggles)
     application.add_handler(CallbackQueryHandler(browse.plan_callback, pattern=r"^plan_[a-z]+$"))
     application.add_handler(CallbackQueryHandler(browse.toggle_callback, pattern=r"^sel_\d+$"))
