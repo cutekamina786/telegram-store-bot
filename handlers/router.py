@@ -31,6 +31,9 @@ async def media_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if not user or not update.message:
         return
 
+    if user.id == ADMIN_CHAT_ID and await admin.admin_media_state(update, context):
+        return
+
     order = await models.get_user_active_order(user.id)
     if order:
         await payment.handle_media(update, context, order)

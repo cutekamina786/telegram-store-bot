@@ -45,6 +45,56 @@ async def send_messages(bot, chat_id: int, messages, reply_markup=None) -> None:
         await safe_send(bot, chat_id, text, reply_markup=reply_markup if last else None)
 
 
+_MEDIA_SENDERS = {
+    "photo": ("send_photo", "photo"), "video": ("send_video", "video"),
+    "document": ("send_document", "document"), "audio": ("send_audio", "audio"),
+    "voice": ("send_voice", "voice"), "animation": ("send_animation", "animation"),
+    "video_note": ("send_video_note", "video_note"), "sticker": ("send_sticker", "sticker"),
+}
+
+
+async def send_key_media(bot, chat_id: int, media: Dict[str, Any], label: Optional[str] = None,
+                         reply_markup=None) -> bool:
+    """Send one stored media key (photo / video / file ...) to a customer. Never raises."""
+    spec = _MEDIA_SENDERS.get((media or {}).get("type"))
+    if not spec or not media.get("file_id"):
+        return False
+    method, arg = spec
+    owner_caption = media.get("caption") or ""
+    caption = (f"📦 <b>{texts.esc(label)}</b>\n\n" if label else "") + texts.esc(owner_caption)
+    caption = caption.strip()
+    extra_text = None
+    if len(caption) > 1000 or media["type"] in ("sticker", "video_note"):
+        extra_text, caption = caption, ""
+    try:
+        kwargs = {"chat_id": chat_id, arg: media["file_id"]}
+        if caption and media["type"] not in ("sticker", "video_note"):
+            kwargs.update(caption=caption, parse_mode="HTML")
+        if reply_markup is not None and not extra_text:
+            kwargs["reply_markup"] = reply_markup
+        await getattr(bot, method)(**kwargs)
+    except TelegramError as exc:
+        logger.warning("Could not send key media to %s: %s", chat_id, exc)
+        return False
+    if extra_text:
+        await safe_send(bot, chat_id, extra_text, reply_markup=reply_markup)
+    return True
+
+
+async def send_order_media(bot, chat_id: int, order: Dict[str, Any], only_indexes=None,
+                           reply_markup=None) -> None:
+    """Send the media keys (photo / video / file ...) of an order's delivered items."""
+    items = plans_mod.order_items(order)
+    multi = len(items) > 1
+    todo = [i for i, it in enumerate(items)
+            if it.get("key_media") and (only_indexes is None or i in only_indexes)]
+    for n, i in enumerate(todo):
+        last = n == len(todo) - 1
+        await send_key_media(bot, chat_id, items[i]["key_media"],
+                             label=items[i].get("product_name") if multi else None,
+                             reply_markup=reply_markup if last else None)
+
+
 async def _deliver_key_to_order(bot, order: Dict[str, Any], source: str,
                                 reapproved: bool = False) -> bool:
     """
@@ -61,8 +111,14 @@ async def _deliver_key_to_order(bot, order: Dict[str, Any], source: str,
         key = await models.claim_available_key(it["product_id"], order["id"])
         if not key:
             continue            # no stock for this product right now
-        await models.set_item_key(order["order_code"], i, key["key_value"])
+        media = None
+        if key.get("key_type") and key["key_type"] != "text" and key.get("file_id"):
+            media = {"type": key["key_type"], "file_id": key["file_id"],
+                     "caption": key.get("caption"), "file_name": key.get("file_name")}
+        await models.set_item_key(order["order_code"], i, key["key_value"], media)
         it["key"] = key["key_value"]
+        if media:
+            it["key_media"] = media
         delivered_now.append(i)
 
     if not delivered_now:
@@ -78,8 +134,10 @@ async def _deliver_key_to_order(bot, order: Dict[str, Any], source: str,
     await send_messages(
         bot, order["user_id"],
         texts.delivered_messages(fresh, source, reapproved, only_indexes=delivered_now),
-        reply_markup=_menu_markup(),
+        reply_markup=None if any(items[i].get("key_media") for i in delivered_now) else _menu_markup(),
     )
+    await send_order_media(bot, order["user_id"], {**fresh, "items": items}, only_indexes=delivered_now,
+                           reply_markup=_menu_markup())
     return complete
 
 

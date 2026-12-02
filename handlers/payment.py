@@ -278,7 +278,7 @@ def owner_summary(order: dict, headline: str, key: Optional[str] = None) -> str:
     if order.get("dup_utr_of"):
         lines.append(f"⚠️ <b>This UTR was already used on order</b> <code>{texts.esc(order['dup_utr_of'])}</code>")
     if key and not plans_mod.is_multi(order):
-        lines += ["", f"🔑 Delivered key: <code>{texts.esc(key)}</code>"]
+        lines += ["", f"🔑 Delivered key: <code>{texts.esc(texts.short_key(key))}</code>"]
     elif key:
         lines += ["", "🔑 All keys were delivered to the customer."]
     return "\n".join(lines)

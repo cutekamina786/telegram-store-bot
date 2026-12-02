@@ -184,7 +184,7 @@ def _status_card(order: dict) -> str:
     if order.get("dup_utr_of"):
         lines.append(f"⚠️ UTR already used on order <code>{texts.esc(order['dup_utr_of'])}</code>")
     if status == "DELIVERED" and not plans_mod.is_multi(order):
-        lines.append(f"🔑 Key: <code>{texts.esc(order.get('delivered_key'))}</code>")
+        lines.append(f"🔑 Key: <code>{texts.esc(texts.short_key(order.get('delivered_key')))}</code>")
 
     lines.append("")
     if status in ("PENDING", "REJECTED") and not order.get("final_locked"):
@@ -611,7 +611,9 @@ async def addkeys_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
     if not context.args:
         await update.message.reply_text(
-            "ℹ️ <b>Usage:</b> <code>/addkeys PRODUCT_ID</code>\nThen send <b>ONE key</b> (a product holds only one key).",
+            "ℹ️ <b>Usage:</b> <code>/addkeys PRODUCT_ID</code>\n"
+            "Then send the key: text (long text / blank lines OK), photo, video, file, audio…\n"
+            "The key is <b>unlimited</b> — every customer who buys the product gets it.",
             parse_mode="HTML")
         return
     product = await models.get_product_by_ref(context.args[0])
@@ -620,11 +622,12 @@ async def addkeys_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             f"⚠️ Product <code>{texts.esc(context.args[0])}</code> not found.", parse_mode="HTML")
         return
 
-    # One product = ONE key
+    # One product = ONE (unlimited) key
     if await models.get_stock_count(product["id"]) >= 1:
         await update.message.reply_text(
-            f"⚠️ <b>{texts.esc(product['name'])}</b> already has a key in stock.\n"
-            "A product can hold only <b>ONE key</b>. You can add a new key after this one is sold.",
+            f"⚠️ <b>{texts.esc(product['name'])}</b> already has its key (♾ unlimited — it stays "
+            "for all customers).\nTo use a different key, remove the product with "
+            "<code>/RemoveProduct</code> and add it again.",
             parse_mode="HTML")
         return
 
@@ -632,7 +635,71 @@ async def addkeys_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     context.user_data["adding_keys_product"] = product["id"]
     await update.message.reply_text(
         f"📝 <b>Add key for:</b> {texts.esc(product['name'])}\n"
-        "\nSend the key now — <b>only ONE key</b>. (/cancel to stop)", parse_mode="HTML")
+        "\nSend the key now — <b>text, photo, video, file, audio…</b> (one message). "
+        "It will be sent to EVERY customer who buys this product. (/cancel to stop)",
+        parse_mode="HTML")
+
+
+async def _finish_add_key(update, context, product_id: int, key_type: str, key_value: str,
+                          file_id=None, caption=None, file_name=None) -> None:
+    ud = context.user_data
+    if await models.get_stock_count(product_id) >= 1:       # added meanwhile
+        ud.pop("adding_keys_product", None)
+        await update.message.reply_text("⚠️ This product already has its key (♾ unlimited).")
+        return
+    await models.add_digital_key(product_id, key_value, key_type, file_id, caption, file_name)
+    ud.pop("adding_keys_product", None)
+    product = await models.get_product(product_id)
+    delivered = await delivery.deliver_waiting_orders(context.bot, product_id)
+    kind = "Text" if key_type == "text" else key_type.replace("_", " ").title()
+    msg = (
+        f"✅ Key saved for <b>{texts.esc(product['name'] if product else product_id)}</b> "
+        f"(<b>{kind}</b>).\n"
+        "♾ Unlimited — any number of customers can buy it until you /RemoveProduct."
+    )
+    if delivered:
+        msg += f"\n📬 Delivered to <b>{delivered}</b> waiting order(s)."
+    await update.message.reply_text(msg, parse_mode="HTML")
+
+
+_MEDIA_LABELS = {
+    "photo": "📷 Photo", "video": "🎬 Video", "document": "📄 File", "audio": "🎵 Audio",
+    "voice": "🎙 Voice", "animation": "🎞 GIF", "video_note": "⭕ Video message",
+    "sticker": "💟 Sticker",
+}
+
+
+async def admin_media_state(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Owner sent photo / video / file ... after /addkeys -> save it as the (unlimited) key."""
+    product_id = context.user_data.get("adding_keys_product")
+    if not product_id:
+        return False
+    m = update.message
+    key_type, file_id, file_name = None, None, None
+    if m.photo:
+        key_type, file_id = "photo", m.photo[-1].file_id
+    elif m.video:
+        key_type, file_id, file_name = "video", m.video.file_id, m.video.file_name
+    elif m.animation:
+        key_type, file_id, file_name = "animation", m.animation.file_id, m.animation.file_name
+    elif m.document:
+        key_type, file_id, file_name = "document", m.document.file_id, m.document.file_name
+    elif m.audio:
+        key_type, file_id, file_name = "audio", m.audio.file_id, m.audio.file_name
+    elif m.voice:
+        key_type, file_id = "voice", m.voice.file_id
+    elif m.video_note:
+        key_type, file_id = "video_note", m.video_note.file_id
+    elif m.sticker:
+        key_type, file_id = "sticker", m.sticker.file_id
+    if not file_id:
+        await update.message.reply_text(
+            "⚠️ This type can't be used as a key. Send text, photo, video, file or audio (or /cancel).")
+        return True
+    label = _MEDIA_LABELS[key_type] + (f" — {file_name}" if file_name else "") + " (sent below ⬇️)"
+    await _finish_add_key(update, context, product_id, key_type, label,
+                          file_id=file_id, caption=m.caption, file_name=file_name)
+    return True
 
 
 async def admin_text_state(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -645,30 +712,11 @@ async def admin_text_state(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     product_id = ud.get("adding_keys_product")
     if product_id:
-        lines = [line.strip() for line in text.splitlines() if line.strip()]
-        if not lines:
-            await update.message.reply_text("⚠️ No key found. Send your key (only ONE).")
+        key_text = text.strip()          # whole message = ONE key (blank lines / spaces inside are kept)
+        if not key_text:
+            await update.message.reply_text("⚠️ No key found. Send your key (text / photo / video / file).")
             return True
-        if len(lines) > 1:
-            await update.message.reply_text(
-                "⚠️ <b>Only ONE key can be added to a product.</b>\n"
-                "Send a single key (one line), or /cancel.", parse_mode="HTML")
-            return True
-        if await models.get_stock_count(product_id) >= 1:       # added meanwhile
-            ud.pop("adding_keys_product", None)
-            await update.message.reply_text("⚠️ This product already has a key in stock (only ONE allowed).")
-            return True
-        await models.add_digital_keys(product_id, lines)
-        ud.pop("adding_keys_product", None)
-        product = await models.get_product(product_id)
-        delivered = await delivery.deliver_waiting_orders(context.bot, product_id)
-        msg = (
-            f"✅ Key added to <b>{texts.esc(product['name'] if product else product_id)}</b>.\n"
-            "📊 Stock: <b>1</b>"
-        )
-        if delivered:
-            msg += f"\n📬 Delivered to <b>{delivered}</b> waiting order(s)."
-        await update.message.reply_text(msg, parse_mode="HTML")
+        await _finish_add_key(update, context, product_id, "text", key_text)
         return True
 
     pending = ud.get("adding_product")

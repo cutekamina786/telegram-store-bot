@@ -9,6 +9,10 @@ import texts
 from handlers.ui import btn
 
 
+def _has_media(order: dict) -> bool:
+    return any(it.get("key_media") for it in plans_mod.order_items(order))
+
+
 async def _show_orders(update: Update, context: ContextTypes.DEFAULT_TYPE, *, edit: bool) -> None:
     user_id = update.effective_user.id
     orders = await models.get_user_orders(user_id)
@@ -78,13 +82,15 @@ async def order_detail_callback(update: Update, context: ContextTypes.DEFAULT_TY
     items = plans_mod.order_items(order)
     delivered = [it for it in items if it.get("key")]
     if status in ("DELIVERED", "APPROVED") and delivered and len(items) == 1:
+        pieces = texts.key_chunks(delivered[0]["key"])
         text += (
             "\n━━━━━━━━━━━━━━━━━━\n"
             "🔑 <b>Here is Your reward:</b>\n"
-            f"<code>{texts.esc(delivered[0]['key'])}</code>\n"
+            f"<code>{pieces[0]}</code>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "\n<i>Tap the link above to copy it.</i>"
         )
+        extra_chunks = [f"<code>{pc}</code>" for pc in pieces[1:]]
     elif status in ("DELIVERED", "APPROVED") and delivered:
         lines = texts.items_lines(order, with_keys=True, only_with_keys=True)
         pending = len(items) - len(delivered)
@@ -102,5 +108,9 @@ async def order_detail_callback(update: Update, context: ContextTypes.DEFAULT_TY
     for i, chunk in enumerate(extra_chunks):
         await context.bot.send_message(
             query.message.chat_id, chunk, parse_mode="HTML",
-            reply_markup=back if i == len(extra_chunks) - 1 else None,
+            reply_markup=back if i == len(extra_chunks) - 1 and not _has_media(order) else None,
         )
+    if status in ("DELIVERED", "APPROVED"):
+        from handlers import delivery
+        await delivery.send_order_media(context.bot, query.message.chat_id, order,
+                                        reply_markup=back if (extra_chunks and _has_media(order)) else None)
