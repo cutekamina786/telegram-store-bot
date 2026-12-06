@@ -89,49 +89,46 @@ def auto_verify_line(order: dict) -> str:
     return "Auto Verify: Yes ✅" if order.get("auto_verified") else "Auto Verify: No ❌"
 
 
-# ── /start ───────────────────────────────────────────────────────────────────
+# ──/start ───────────────────────────────────────────────────────────────────
 
 def welcome_text() -> str:
     return (
-        "▪️" + mb("CERTIFIED SHOP") + "▪️\n\n"
-        "!!" + mb("NEW COLLECTION") + "!!\n\n"
-        "▪️" + mb("EVERY CATEGORY INCLUDES 8 GROUPS!!!") + "\n\n"
-        "💥" + mb("BUY FULL PACKAGE AND GET 100+ DAILY NEW UPLOADED GROUPS.") + "\n\n"
-        + mb("ONE TIME PAYMENT PERMANENT ACCESS") + "\n\n"
-        + mb("NO EXTRA CHARGE NO EXPIRED LINKS") + "\n\n"
-        + "*" + mb("DAILY NEW VIDEOS UPLOADED") + "✅\n\n"
+        "╭━━━━━━━━━━━━━━━━━━━━━━━╮\n"
+        "✨ " + mb("WELCOME TO OUR STORE") + " ✨\n"
+        "╰━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
 
-        + "👑" + mb("CHEAP RATE HIGH COLLECTION") + " 🖥\n"
-        + "✔️" + mb("ALL TYPE PAYMENT ACCEPTED") + "💸\n\n"
+        + mb("Your trusted destination for a smooth and convenient shopping experience.") + "\n\n"
 
-        + mb("1 CHANNEL - ₹399 / 10 USDT") + "\n"
-        + mb("2 CHANNEL - ₹699 / 17 USDT") + "\n"
-        + mb("3 CHANNEL - ₹899 / 19 USDT") + "\n"
-        + mb("5 CHANNEL - ₹1199 / 30 USDT") + "\n"
-        + mb("20 CHANNEL - ₹1999 / 99 USDT") + "\n"
-        + mb("ALL 64 CHANNEL - ₹5000") + "\n\n"
+        + "🛍️ " + mb("EXPLORE OUR COLLECTION") + "\n"
+        + "💳 " + mb("SIMPLE & SECURE PAYMENTS") + "\n"
+        + "⚡ " + mb("QUICK ORDER PROCESSING") + "\n"
+        + "⚡ " + mb("Automatic Payment Process By Ai") + "\n"
+        + "🤝 " + mb("DEDICATED CUSTOMER SUPPORT") + "\n\n"
 
-        + "👑" + mb("LIFETIME MEMBERSHIP STARTING JUST ₹99") + "👑\n\n"
+        + "━━━━━━━━━━━━━━━━━━\n\n"
 
-        + mb("SELECT YOUR FAVOURITE") + "\n"
-        + mb("DM") + " ⤵️⤵️⤵️⤵️\n"
-        + "👉" + esc("@YOUR_SELLER_9") + "\n\n"
+        + "📸 " + mb("CUSTOMER PROOFS") + " ⤵️\n"
+        + "Channel Link Will be added Here.\n\n"
 
-        + mb("PROOFS") + " ⤵️\n"
-        + ("https://t.me/+ORCu75ooj2o5ZTZl") + "\n\n"
+        + "🎬 " + mb("DEMO PREVIEW") + " ⤵️\n"
+        + "Channel Link Will be added Here.\n\n"
 
-        + mb("DEMO VIDEOS") + " ⤵️\n"
-        + ("https://t.me/+nYKpkQ3Z1vFmZDk9") + "\n\n"
+        + "━━━━━━━━━━━━━━━━━━\n\n"
 
-        + mb("SUPPORT") + f" : {esc(SUPPORT_USERNAME)} "
-        + mb("Send /Help For More Details.")
+        + "💬 " + mb("NEED HELP?") + "\n"
+        + mb("Contact our support team for assistance.") + "\n\n"
+
+        + "🛟 " + mb("SUPPORT") + " : "
+        + esc(SUPPORT_USERNAME) + "\n\n"
+
+        + mb("Thank you for choosing us!") + " ❤️"
     )
 
 
 NO_PRODUCTS_TEXT = "\n\n🛒 No products are available right now. Please check back soon!"
 
 
-# ── Payment page (caption under the QR image) ────────────────────────────────────────────
+# ── Payment page (caption under the QR image) ────────────────────────────────────────────────────────────────────────────
 
 KEY_CHUNK = 3000  # max characters (after HTML escaping) of a key inside ONE message
 
