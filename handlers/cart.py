@@ -19,17 +19,18 @@ logger = logging.getLogger(__name__)
 
 
 async def show_payment_page(update: Update, context: ContextTypes.DEFAULT_TYPE,
-                            products: list, plan: dict, price: float) -> None:
+                            products: list, plan: dict, price: float, coupon: dict = None) -> None:
     """Create a fresh order (random 7-char Order ID) and show the payment page."""
     query = update.callback_query
     user = update.effective_user
+    context.user_data.pop("coupon_wait", None)   # a half-finished coupon step must not eat the UTR
 
     # Only ONE unfinished order per user
     await models.cancel_user_open_orders(user.id)
     order = await models.create_draft_order(
         user_id=user.id, username=user.username or "N/A",
         first_name=user.first_name or "Customer",
-        products=products, plan=plan, total_price=price,
+        products=products, plan=plan, total_price=price, coupon=coupon,
     )
 
     upi_id = await models.get_upi_id()   # runtime setting (/Nupi)

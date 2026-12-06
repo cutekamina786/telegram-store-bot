@@ -11,6 +11,7 @@ from telegram.ext import ContextTypes
 import models
 from config import ADMIN_CHAT_ID
 from handlers import admin, payment
+from handlers import coupon as coupon_h
 
 
 async def text_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -19,6 +20,9 @@ async def text_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     if user.id == ADMIN_CHAT_ID and await admin.admin_text_state(update, context):
+        return
+
+    if await coupon_h.handle_text(update, context):   # customer typed a coupon code
         return
 
     order = await models.get_user_active_order(user.id)

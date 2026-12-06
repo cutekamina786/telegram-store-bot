@@ -18,7 +18,7 @@ import models
 import plans as plans_mod
 import texts
 from config import CURRENCY_SYMBOL
-from handlers import cart, start
+from handlers import cart, coupon as coupon_h, start
 from handlers.ui import btn
 
 logger = logging.getLogger(__name__)
@@ -161,7 +161,7 @@ async def multiback_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """`prod_{id}` — tapped a product in the main list = Single Buy -> payment page."""
+    """`prod_{id}` — tapped a product in the main list = Single Buy -> coupon screen -> payment page."""
     query = update.callback_query
     product = await models.get_product(int(query.data.split("_", 1)[1]))
 
@@ -174,8 +174,9 @@ async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
 
     await query.answer()
-    plan = plans_mod.get_plan(await models.get_plans(), "single")
-    await cart.show_payment_page(update, context, [product], plan, float(product["price"]))
+    # Coupon step: "Are you sure?" screen with [Apply Coupon] [Next] [Back]
+    context.user_data.pop("coupon_wait", None)
+    await coupon_h.show_confirm(query, product)
 
 
 async def toggle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

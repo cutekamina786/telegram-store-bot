@@ -264,6 +264,8 @@ def owner_summary(order: dict, headline: str, key: Optional[str] = None) -> str:
         f"🆔 Order ID: <code>{texts.esc(order['order_code'])}</code>",
         *_product_section(order),
         f"💰 Amount: <b>{texts.money(order['total_price'])}</b>",
+        *([f"🏷️ Coupon: <code>{texts.esc(order['coupon'].get('code'))}</code> ({texts.esc(order['coupon'].get('label'))} off, "
+           f"saved {texts.money(order['coupon'].get('discount_amount', 0))})"] if order.get("coupon") else []),
         f"🔢 UTR / Txn ID: <code>{texts.esc(order.get('utr') or '-')}</code>",
         f"👤 Customer: {texts.esc(order.get('first_name'))} ({handle})",
         f"🆔 User ID: <code>{order['user_id']}</code>",
