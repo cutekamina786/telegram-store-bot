@@ -25,6 +25,7 @@ from database import init_db, seed_data, migrate_data
 from keep_alive import keep_alive
 
 from handlers import admin, broadcast, browse, cart, orders, router, start
+from handlers import coupon as coupon_h
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 
@@ -76,6 +77,9 @@ async def post_init(application: Application) -> None:
                 BotCommand("stats", "Sales dashboard"),
                 BotCommand("users", "How many users"),
                 BotCommand("broadcast", "Message all users"),
+                BotCommand("ncoupon", "New coupon: /NCoupon 30% | 3day | 0"),
+                BotCommand("coupons", "List coupons"),
+                BotCommand("remove", "Delete coupon: /remove COUPON_ID"),
             ],
             scope=BotCommandScopeChat(ADMIN_CHAT_ID),
         )
@@ -109,7 +113,7 @@ def main() -> None:
 
     # ── Owner commands (case-insensitive: /Nupi == /nupi) ───────────────
     application.add_handler(CommandHandler("adminhelp", _adminhelp, filters=private))
-    application.add_handler(CommandHandler("status", admin.status_command, filters=private))
+    application.add_handler(CommandHandler("status", coupon_h.status_command, filters=private))   # coupon ID -> coupon, else order
     application.add_handler(CommandHandler("approval", admin.approval_command, filters=private))
     application.add_handler(CommandHandler("orders", admin.pending_orders_command, filters=private))
     application.add_handler(CommandHandler("stats", admin.stats_command, filters=private))
@@ -126,6 +130,9 @@ def main() -> None:
     application.add_handler(CommandHandler("fillproducts", admin.fillproducts_command, filters=private))
     application.add_handler(CommandHandler("nupi", admin.nupi_command, filters=private))
     application.add_handler(CommandHandler("nqr", admin.nqr_command, filters=private))
+    application.add_handler(CommandHandler("ncoupon", coupon_h.ncoupon_command, filters=private))
+    application.add_handler(CommandHandler("coupons", coupon_h.coupons_command, filters=private))
+    application.add_handler(CommandHandler(["remove", "removecoupon"], coupon_h.remove_command, filters=private))
     application.add_handler(CommandHandler("cancel", admin.cancel_command, filters=private))
     application.add_handler(CommandHandler("users", broadcast.users_command, filters=private))
     application.add_handler(CommandHandler("broadcast", broadcast.broadcast_command, filters=private))
@@ -142,6 +149,12 @@ def main() -> None:
 
     # Single buy (tap a product) + Buy Multiple Together + Add More Products
     application.add_handler(CallbackQueryHandler(browse.product_callback, pattern=r"^prod_\d+$"))
+    # Coupon step after tapping a product: Apply Coupon / Next / Back
+    application.add_handler(CallbackQueryHandler(coupon_h.apply_callback, pattern=r"^cpa_\d+$"))
+    application.add_handler(CallbackQueryHandler(coupon_h.next_plain_callback, pattern=r"^cpx_\d+$"))
+    application.add_handler(CallbackQueryHandler(coupon_h.next_coupon_callback, pattern=r"^cpk_\d+_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(coupon_h.back_callback, pattern=r"^cpb_\d+$"))
+    application.add_handler(CallbackQueryHandler(coupon_h.home_callback, pattern=r"^cph$"))
     application.add_handler(CallbackQueryHandler(start.multi_callback, pattern=r"^multi$"))
     application.add_handler(CallbackQueryHandler(browse.multiback_callback, pattern=r"^multiback$"))
     application.add_handler(CallbackQueryHandler(cart.addmore_callback, pattern=r"^addmore_[A-Za-z0-9]+$"))
@@ -168,6 +181,8 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(admin.reject_confirm_callback, pattern=r"^rjc_[A-Za-z0-9]+$"))
     application.add_handler(CallbackQueryHandler(admin.remove_yes_callback, pattern=r"^rmy_[A-Za-z0-9]+$"))
     application.add_handler(CallbackQueryHandler(admin.remove_no_callback, pattern=r"^rmn_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(coupon_h.remove_yes_callback, pattern=r"^cdy_[A-Za-z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(coupon_h.remove_no_callback, pattern=r"^cdn_[A-Za-z0-9]+$"))
     application.add_handler(CallbackQueryHandler(broadcast.broadcast_confirm_callback, pattern=r"^bcy_[a-f0-9]+$"))
     application.add_handler(CallbackQueryHandler(broadcast.broadcast_cancel_callback, pattern=r"^bcn_[a-f0-9]+$"))
 

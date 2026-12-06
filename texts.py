@@ -209,6 +209,19 @@ def products_summary(order: dict) -> str:
     return f"📦 Order: <b>{esc(order.get('plan_label') or 'Multiple order')}</b> — {len(items)} products"
 
 
+def coupon_header(order: dict) -> str:
+    """Top lines of the payment page when a coupon was applied (empty string otherwise)."""
+    c = order.get("coupon")
+    if not c:
+        return ""
+    return (
+        f"🏷️ <b>Coupon Code ({esc(c.get('code'))}) Applied</b>\n"
+        f"🎁 Discount You Get: <b>{esc(c.get('label'))}</b> "
+        f"(You saved: <b>{money(c.get('discount_amount', 0))}</b>)\n"
+        "\n"
+    )
+
+
 def payment_caption(order: dict, upi_id: str):
     """
     Caption under the QR image. Returns (caption, extra_lines).
@@ -224,7 +237,7 @@ def payment_caption(order: dict, upi_id: str):
 
     def build(product_part: str) -> str:
         return (
-            f"{header}\n"
+            f"{coupon_header(order)}{header}\n"
             "\n"
             f"{product_part}\n"
             f"Order id: <code>{esc(order['order_code'])}</code>\n"
@@ -545,6 +558,14 @@ def admin_help_text() -> str:
         "<b>Plans (bundle prices)</b>\n"
         "• <code>/plans</code> — show the 5 plans and their prices\n"
         "• <code>/Setplanprice double 699</code> — keys: double, triple, five, all\n"
+        "\n"
+        "<b>Coupons</b>\n"
+        "• <code>/NCoupon 30% | 3day | 0</code> — new coupon: discount (<code>30%</code> or <code>₹30</code>) | validity (<code>30m</code>, <code>12h</code>, <code>3day</code>) | "
+        "<code>0</code> = all products, or product IDs separated by commas. Optional 4th value = max users.\n"
+        "   Example: <code>/NCoupon ₹30 | 1day | K7M2Q, P4X9B</code>\n"
+        "• <code>/status COUPON_ID</code> — claimed users, expiry date & time (IST), status\n"
+        "• <code>/remove COUPON_ID</code> — delete a coupon (asks confirmation)\n"
+        "• <code>/coupons</code> — list coupons\n"
         "\n"
         "<b>Payment settings (apply instantly everywhere)</b>\n"
         "• <code>/Nupi new@upi</code> — change UPI ID\n"

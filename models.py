@@ -354,7 +354,7 @@ async def add_digital_keys(product_id: int, keys_list: List[str]) -> int:
 
 async def create_draft_order(user_id: int, username: Optional[str], first_name: Optional[str],
                              products: List[Dict[str, Any]], plan: Dict[str, Any],
-                             total_price: float) -> Dict[str, Any]:
+                             total_price: float, coupon: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     Create a new order (status DRAFT) with a random 7-char order ID.
     `products` = the selected product documents (1 or more), `plan` = the chosen plan.
@@ -402,6 +402,8 @@ async def create_draft_order(user_id: int, username: Optional[str], first_name: 
             "created_at": now,
             "updated_at": now,
         }
+        if coupon:   # discount snapshot (coupon code, % / ₹, original price, amount saved)
+            doc["coupon"] = coupon
         try:
             await db.orders.insert_one(doc)
             break
