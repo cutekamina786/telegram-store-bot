@@ -115,12 +115,7 @@ async def seed_data() -> None:
     DEFAULT_PRICE = 399.0
 
     PRODUCT_NAMES = [
-    "🌚Premium Collection",          # 1
-    "☠️Free Fire Panel",     # 2
-    "🤑VIP Premium Membership",            # 3
-    "PUBG Panel",      # 4
-    "👄Premium Group ",          # 5
-    "😎Telegram Premium apk",           # 6
+    "books Collection",
     "Your Product Name Here",            # 7
     "Your Product Name Here",            # 8
 ]
