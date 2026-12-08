@@ -89,11 +89,11 @@ import premium_emoji as pe  # noqa: E402
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup  # noqa: E402
 
 EMOJIS = [
-    {"placeholder": "❤️‍🔥", "emoji_id": "111"},
-    {"placeholder": "🔥", "emoji_id": "222"},
-    {"placeholder": "🛍️", "emoji_id": "333"},
-    {"placeholder": "1️⃣", "emoji_id": "444"},
-    {"placeholder": "✅", "emoji_id": ""},          # no id -> must stay a normal emoji
+    {"placeholder": "❤️‍🔥", "emoji_id": "6129932613688764241"},
+    {"placeholder": "🔥", "emoji_id": "5855190238732751076"},
+    {"placeholder": "🛍️", "emoji_id": "5373052667671093676"},
+    {"placeholder": "1️⃣", "emoji_id": "6129873970205302255"},
+    {"placeholder": "✅", "emoji_id": "5390846416530716134"},          # no id -> must stay a normal emoji
 ]
 
 
