@@ -20,10 +20,10 @@ ADMIN_CONTACT_URL = "https://t.me/NawaabContactBot"
 
 # ── Sent FIRST when a user sends /start (or taps the bottom "Products" button) ─
 START_MEDIA = [
-    {"type": "photo", "url": "PLACEHOLDER_START_PHOTO_URL_1"},
-    {"type": "photo", "url": "PLACEHOLDER_START_PHOTO_URL_2"},
-    {"type": "video", "url": "PLACEHOLDER_START_VIDEO_URL_1"},
-    {"type": "video", "url": "PLACEHOLDER_START_VIDEO_URL_2"},
+    {"type": "photo", "url": "https://graph.org/file/e2da63735f5a0c0110538-2001962c850d6624c4.jpg"},
+    {"type": "photo", "url": "https://graph.org/file/7452a3a885ec515ab6699-9c485bc63d1ee591e4.jpg"},
+    {"type": "video", "url": "https://te.legra.ph/file/0aafe39b0013672d4de97-a3723e0287ee2a0a61.mp4"},
+    {"type": "video", "url": "https://te.legra.ph/file/d2de8ae7db0438d34926d-0e6e6dc9f637f9fcb2.mp4"},
 ]
 
 # ── Sent FIRST when a user taps a product (before the "Are you sure?" screen) ─
@@ -40,8 +40,8 @@ PRODUCT_MEDIA_DEFAULT = [
 # Several images / videos per product are fine: just add more lines in its list.
 PRODUCT_MEDIA = {
     1: [
-        {"type": "photo", "url": "PLACEHOLDER_PRODUCT_1_PHOTO_URL_1"},
-        {"type": "video", "url": "PLACEHOLDER_PRODUCT_1_VIDEO_URL_1"},
+        {"type": "photo", "url": "https://graph.org/file/e2da63735f5a0c0110538-2001962c850d6624c4.jpg"},
+        {"type": "video", "url": "https://te.legra.ph/file/532c903fc9d09e43d8646-ecb409484419b6a925.mp4"},
     ],
     2: [
         {"type": "photo", "url": "PLACEHOLDER_PRODUCT_2_PHOTO_URL_1"},
