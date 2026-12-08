@@ -17,6 +17,7 @@ from telegram.ext import (
     filters,
 )
 
+import premium_emoji
 import texts
 import userstore
 import verifier
@@ -91,6 +92,7 @@ async def post_init(application: Application) -> None:
 
 def main() -> None:
     keep_alive()  # open the web port first so Render's port scan succeeds
+    premium_emoji.install()   # Premium (custom) emoji support - safe fallback to normal emoji
 
     application = (
         Application.builder()
@@ -145,6 +147,7 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(start.main_menu_callback,
                                                  pattern=r"^(menu_main|browse|platform_(android|ios)|cat_\d+)$"))
     application.add_handler(CallbackQueryHandler(start.support_callback, pattern=r"^support$"))
+    application.add_handler(CallbackQueryHandler(start.howtobuy_callback, pattern=r"^howtobuy$"))
     application.add_handler(CallbackQueryHandler(start.noop_callback, pattern=r"^noop$"))
 
     # Single buy (tap a product) + Buy Multiple Together + Add More Products
