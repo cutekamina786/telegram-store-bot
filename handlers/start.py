@@ -6,30 +6,53 @@ from telegram import Update, InlineKeyboardMarkup, ReplyKeyboardMarkup
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
+import emoji_config
+import media
 import models
+import store_config
 import texts
 import userstore
 from config import CURRENCY_SYMBOL
-from handlers.ui import btn
+from handlers.ui import btn, url_btn
 
 logger = logging.getLogger(__name__)
 
 MAX_PRODUCT_BUTTONS = 90   # Telegram allows 100 buttons per message
 
 
+def product_emoji(product: dict, in_stock: bool) -> str:
+    """A different emoji for every product (pool / overrides in emoji_config.py); 🔴 when out of stock."""
+    if not in_stock:
+        return emoji_config.placeholder_of(emoji_config.OUT_OF_STOCK_EMOJI, "🔴")
+    overrides = emoji_config.PRODUCT_EMOJI_OVERRIDES or {}
+    for key in (product.get("code"), product.get("id"), product.get("name")):
+        if key is not None and key in overrides:
+            return emoji_config.placeholder_of(overrides[key], "🟢")
+    pool = emoji_config.PRODUCT_EMOJI_POOL
+    if not pool:
+        return "🟢"
+    return emoji_config.placeholder_of(pool[int(product["id"]) % len(pool)], "🟢")
+
+
 async def build_main_keyboard() -> InlineKeyboardMarkup:
-    """ALL products (tap = Single Buy) + 🛒 Buy Multiple Together (blue) + My Orders / Support."""
+    """
+    ALL products (blue, tap = Single Buy) + 🛒 Buy Multiple Together (green)
+    + My Orders / Support (blue) + Payment Proof / How to Buy (blue) + Admin (red).
+    """
     products = await models.get_active_products()
     stock = await models.get_stock_counts()
 
     rows = []
     for p in products[:MAX_PRODUCT_BUTTONS]:
         in_stock = stock.get(p["id"], 0) > 0
-        label = f"{'🟢' if in_stock else '🔴'} {p['name']} — {CURRENCY_SYMBOL}{texts.fmt_price(p['price'])}"
-        rows.append([btn(label, f"prod_{p['id']}" if in_stock else "noop")])
+        label = f"{product_emoji(p, in_stock)} {p['name']} — {CURRENCY_SYMBOL}{texts.fmt_price(p['price'])}"
+        rows.append([btn(label, f"prod_{p['id']}" if in_stock else "noop", "primary")])
 
-    rows.append([btn("🛒 Buy Multiple Together", "multi", "primary")])
-    rows.append([btn("📦 My Orders", "myorders"), btn("💬 Support", "support")])
+    rows.append([btn("🛒 Buy Multiple Together", "multi", "success")])
+    rows.append([btn("📦 My Orders", "myorders", "primary"), btn("💬 Support", "support", "primary")])
+    rows.append([url_btn("📸 Payment Proof", store_config.PAYMENT_PROOF_URL, "primary"),
+                 btn("❓ How to Buy", "howtobuy", "primary")])
+    rows.append([url_btn("👑 Admin", store_config.ADMIN_CONTACT_URL, "danger")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -115,6 +138,8 @@ def build_reply_keyboard() -> ReplyKeyboardMarkup:
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
+    # Images / videos first (store_config.START_MEDIA), then the menu text
+    await media.send_media(context.bot, update.effective_chat.id, store_config.START_MEDIA, tag="start")
     if user:
         await userstore.track(user)
         # The bottom menu keyboard is sent once per user (Telegram keeps it afterwards)
@@ -176,6 +201,12 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         texts.help_text(), parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[btn("🛒 Browse Products", "menu_main")]]),
     )
+
+
+async def howtobuy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """`howtobuy` — the ❓ How to Buy button runs the existing /help command."""
+    await update.callback_query.answer()
+    await help_command(update, context)
 
 
 async def noop_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

@@ -14,6 +14,7 @@ from telegram import Update, InlineKeyboardMarkup
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
+import media
 import models
 import plans as plans_mod
 import texts
@@ -94,9 +95,9 @@ async def _build_screen(plan: dict, selected_ids: list):
     rows = []
     if two_columns:
         for i in range(0, len(labels), 2):
-            rows.append([btn(l, d) for l, d in labels[i:i + 2]])
+            rows.append([btn(l, d, "primary") for l, d in labels[i:i + 2]])
     else:
-        rows = [[btn(l, d)] for l, d in labels]
+        rows = [[btn(l, d, "primary")] for l, d in labels]
 
     if plan["max"] is None:
         rows.append([btn("✅ Select All", "selall"), btn("🧹 Clear", "selclr")])
@@ -176,6 +177,23 @@ async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await query.answer()
     # Coupon step: "Are you sure?" screen with [Apply Coupon] [Next] [Back]
     context.user_data.pop("coupon_wait", None)
+
+    # This product's images / videos (store_config.PRODUCT_MEDIA) are sent FIRST
+    items = media.media_for_product(product)
+    if items:
+        chat_id = query.message.chat_id
+        sent = await media.send_media(context.bot, chat_id, items, tag=f"prod_{product['id']}")
+        if sent < 0:        # double tap: the first tap is already sending the media
+            return
+        if sent > 0:
+            # the menu message is now ABOVE the media -> show the confirm screen BELOW it
+            try:
+                await query.message.delete()
+            except TelegramError:
+                pass
+            text, markup = coupon_h._confirm_content(product)
+            await context.bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=markup)
+            return
     await coupon_h.show_confirm(query, product)
 
 

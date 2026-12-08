@@ -15,3 +15,13 @@ def btn(text: str, data: str, style: str = None) -> InlineKeyboardButton:
         except TypeError:  # very old PTB without api_kwargs
             pass
     return InlineKeyboardButton(text, callback_data=data)
+
+
+def url_btn(text: str, url: str, style: str = None) -> InlineKeyboardButton:
+    """Inline URL button (opens a link). Same `style` colours as btn()."""
+    if style:
+        try:
+            return InlineKeyboardButton(text, url=url, api_kwargs={"style": style})
+        except TypeError:  # very old PTB without api_kwargs
+            pass
+    return InlineKeyboardButton(text, url=url)
