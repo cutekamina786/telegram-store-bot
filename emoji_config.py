@@ -59,8 +59,8 @@ PREMIUM_EMOJIS = {
     "num_8":           {"placeholder": "8️⃣", "emoji_id": ""},
 
     # ── status / feedback ───────────────────────────────────────────────────
-    "check":           {"placeholder": "✅",  "emoji_id": ""},
-    "cross":           {"placeholder": "❌",  "emoji_id": ""},
+    "check":           {"placeholder": "✅",  "emoji_id": "5456432998092133477"},
+    "cross":           {"placeholder": "❌",  "emoji_id": "5465665476971471368"},
     "x_mark":          {"placeholder": "✖️", "emoji_id": ""},
     "warning":         {"placeholder": "⚠️", "emoji_id": ""},
     "info":            {"placeholder": "ℹ️", "emoji_id": ""},
@@ -69,16 +69,16 @@ PREMIUM_EMOJIS = {
     "lock":            {"placeholder": "🔒",  "emoji_id": ""},
     "party":           {"placeholder": "🎉",  "emoji_id": ""},
     "bulb":            {"placeholder": "💡",  "emoji_id": ""},
-    "red_circle":      {"placeholder": "🔴",  "emoji_id": ""},
-    "green_circle":    {"placeholder": "🟢",  "emoji_id": ""},
+    "red_circle":      {"placeholder": "🔴",  "emoji_id": "5042042652019655612"},
+    "green_circle":    {"placeholder": "🟢",  "emoji_id": "5388907487904674520"},
     "orange_circle":   {"placeholder": "🟠",  "emoji_id": ""},
     "hourglass":       {"placeholder": "⏳",  "emoji_id": ""},
     "hourglass_done":  {"placeholder": "⌛",  "emoji_id": ""},
-    "clock":           {"placeholder": "🕐",  "emoji_id": ""},
-    "clock_wait":      {"placeholder": "🕓",  "emoji_id": ""},
+    "clock":           {"placeholder": "🕐",  "emoji_id": "5408910404732595664"},
+    "clock_wait":      {"placeholder": "🕓",  "emoji_id": "5408910404732595664"},
 
     # ── shopping / orders / payment ─────────────────────────────────────────
-    "cart":            {"placeholder": "🛒",  "emoji_id": ""},
+    "cart":            {"placeholder": "🛒",  "emoji_id": "5431499171045581032"},
     "package":         {"placeholder": "📦",  "emoji_id": ""},
     "mailbox":         {"placeholder": "📬",  "emoji_id": ""},
     "money_bag":       {"placeholder": "💰",  "emoji_id": ""},
@@ -86,7 +86,7 @@ PREMIUM_EMOJIS = {
     "bank":            {"placeholder": "🏦",  "emoji_id": ""},
     "gift":            {"placeholder": "🎁",  "emoji_id": ""},
     "key":             {"placeholder": "🔑",  "emoji_id": ""},
-    "label":           {"placeholder": "🏷️", "emoji_id": ""},
+    "label":           {"placeholder": "🏷️", "emoji_id": "5267043297028747220"},
     "receipt":         {"placeholder": "🧾",  "emoji_id": ""},
     "id_button":       {"placeholder": "🆔",  "emoji_id": ""},
     "input_numbers":   {"placeholder": "🔢",  "emoji_id": ""},
@@ -98,7 +98,7 @@ PREMIUM_EMOJIS = {
     "house":           {"placeholder": "🏠",  "emoji_id": ""},
 
     # ── navigation / buttons ────────────────────────────────────────────────
-    "back":            {"placeholder": "🔙",  "emoji_id": ""},
+    "back":            {"placeholder": "🔙",  "emoji_id": "5352759161945867747"},
     "next":            {"placeholder": "➡️", "emoji_id": ""},
     "return":          {"placeholder": "↩️", "emoji_id": ""},
     "plus":            {"placeholder": "➕",  "emoji_id": ""},
@@ -118,8 +118,8 @@ PREMIUM_EMOJIS = {
     "crown":           {"placeholder": "👑",  "emoji_id": ""},   # also the Admin button
 
     # ── PRODUCT BUTTON EMOJIS (a different one on every product, see pool below) ─
-    "fire":            {"placeholder": "🔥",  "emoji_id": ""},
-    "diamond":         {"placeholder": "💎",  "emoji_id": ""},
+    "fire":            {"placeholder": "🔥",  "emoji_id": "6129932613688764241"},
+    "diamond":         {"placeholder": "💎",  "emoji_id": "6129913342170506824"},
     "rocket":          {"placeholder": "🚀",  "emoji_id": ""},
     "target":          {"placeholder": "🎯",  "emoji_id": ""},
     "star":            {"placeholder": "🌟",  "emoji_id": ""},
