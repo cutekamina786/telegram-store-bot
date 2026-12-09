@@ -93,9 +93,9 @@ def auto_verify_line(order: dict) -> str:
 
 def welcome_text() -> str:
     return (
-        "╭━━━━━━━━━━━━━━━━━━━━━━━╮\n"
+        "╭━🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵━╮\n"
         "✨ " + mb("WELCOME TO OUR STORE") + " ✨\n"
-        "╰━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
+        "╰━🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵━╯\n\n"
 
         + mb("Your trusted destination for a smooth and convenient shopping experience.") + "\n\n"
 
@@ -105,27 +105,27 @@ def welcome_text() -> str:
         + "🤖 " + mb("Automatic Payment Process By Ai") + "\n"
         + "🤝 " + mb("DEDICATED CUSTOMER SUPPORT") + "\n\n"
 
-        + "━━━━━━━━━━━━━━━━━━\n\n"
+        + "🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵\n\n"
 
         + "📸 " + mb("CUSTOMER PROOFS") + " ⤵️\n"
-        + "Channel Link Will be added Here.\n\n"
+        + "✈️ " + "Channel Link Will be add Here.\n\n"
 
         + "🎬 " + mb("DEMO PREVIEW") + " ⤵️\n"
-        + "Channel Link Will be added Here.\n\n"
+        + "✈️ " + "Channel Link Will be add Here.\n\n"
 
-        + "━━━━━━━━━━━━━━━━━━\n\n"
+        + "🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵\n\n"
 
         + "💬 " + mb("NEED HELP?") + "\n"
-        + mb("Contact our support team for assistance.") + "\n\n"
+        + "✔️ " + mb("Contact our support team for Assistance.") + "\n\n"
 
         + "🛟 " + mb("SUPPORT") + " : "
-        + esc(SUPPORT_USERNAME) + "\n\n"
+        + "✔️ " + esc(SUPPORT_USERNAME) + "\n\n"
 
-        + mb("Thank you for choosing us!") + " ❤️‍🔥"
+        + mb("Thank you for choosing us") + "💖!"
     )
 
 
-NO_PRODUCTS_TEXT = "\n\n🛒 No products are available right now. Please check back soon!"
+NO_PRODUCTS_TEXT = "\n\n🛒 No products are available right now. Please check back soon 🔜!"
 
 
 # ── Payment page (caption under the QR image) ────────────────────────────────────────────────────────────────────────────
@@ -273,9 +273,9 @@ def utr_prompt(order: dict) -> str:
         f"💰 Amount: <b>{money(order['total_price'])}</b>\n"
         "\n"
         "Send the <b>12-digit UTR number</b> of your payment:\n"
-        "• PhonePe → <b>UTR</b>\n"
-        "• Google Pay → <b>UPI transaction ID</b>\n"
-        "• Paytm → <b>UPI Ref No.</b>\n"
+        "•🌎 PhonePe → <b>UTR</b>\n"
+        "•💸 Google Pay → <b>UPI transaction ID</b>\n"
+        "•❤️ Paytm → <b>UPI Ref No.</b>\n"
         "\n"
         "Example: <code>412345678901</code>"
     )
@@ -286,7 +286,7 @@ def utr_bad_format(errors: int) -> str:
         "⚠️ <b>That doesn't look like a valid UTR.</b>\n"
         "\n"
         "A UTR is a <b>12-digit number</b> (example: <code>412345678901</code>).\n"
-        "Please open your payment app, copy the UTR / UPI reference number and send it again.\n"
+        "✔️ Please open your payment app, copy the UTR / UPI reference number and send it again.\n"
         f"<i>(Invalid entries: {errors}/3)</i>"
     )
 
@@ -301,7 +301,7 @@ def verify_failed_retry(attempt: int, max_attempts: int, reason: str) -> str:
         "\n"
         f"{esc(reason)}\n"
         "\n"
-        f"Attempt <b>{attempt}/{max_attempts}</b>. Please double-check the UTR and send it again.\n"
+        f"Attempt <b>{attempt}/{max_attempts}</b>. Please double-check the UTR and send it again🗿.\n"
         "<i>If you paid just now, wait about 30 seconds before retrying.</i>"
     )
 
@@ -318,12 +318,12 @@ def ask_screenshot(auto_ok: bool, note: str = "") -> str:
             "Auto Verify: No ❌\n"
             "\n"
             f"{esc(note) + chr(10) if note else ''}"
-            "Don't Worry, Your payment will be checked <b>manually by the owner</b>.\n"
+            "🙂 Don't Worry, Your payment will be checked <b>manually by the owner</b>.\n"
         )
     return (
         head
         + "\n📸 <b>Step 2/2 — Send your payment screenshot</b>\n"
-        "Send it as a <b>photo / image</b> only."
+        "✅ Send it as a <b>image(Screenshot)</b> only."
     )
 
 
@@ -346,7 +346,7 @@ def manual_pending_user(order: dict) -> str:
         f"💰 Amount: <b>{money(order['total_price'])}</b>\n"
         f"🔢 UTR: <code>{esc(order.get('utr') or '-')}</code>\n"
         "\n"
-        "Please wait — you will get the owner's response here soon🥰."
+        "✅ Please wait — you will get the owner's response here soon🥰."
     )
 
 
@@ -446,7 +446,7 @@ def approved_no_stock_user(order: dict, source: str) -> str:
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
         f"{products_summary(order)}\n"
         "\n"
-        "Your payment is confirmed. 🎉 Your Order is being prepared and will be sent to you shortly."
+        "🎉 Your payment is confirmed. Your Order is being prepared and will be sent to you shortly."
     )
 
 
@@ -458,7 +458,7 @@ def rejected_user(order: dict) -> str:
         f"🆔 Order ID: <code>{esc(order['order_code'])}</code>\n"
         f"{products_summary(order)}\n"
         "\n"
-        "Your payment could not be verified, so this order was rejected.\n"
+        "🙂 Your payment could not be verified, so this order was rejected.\n"
         f"If you believe this is a mistake, contact support: {esc(SUPPORT_USERNAME)}"
     )
 
@@ -471,18 +471,18 @@ def help_text() -> str:
         "\n"
         "1️⃣ 🛍️ <b>Select the product</b> — send /start and tap the product you want (Single Buy).\n"
         "   Want more? Tap <b>🛒 Buy Multiple Together</b> (or <b>➕ Add More Products</b> on the payment page), "
-        "choose Double / Triple / 5 Order / All Select, tap the products (✅ = selected, ✖️ = not selected) "
+        "choose Double / Triple / 5 Order Or All Select, tap the products (✅ = selected, ✖️ = not selected) "
         "and press <b>Next ➡️</b>. Bundles get a <b>special price</b> 🎁\n"
         "\n"
         "2️⃣ 💳 <b>Pay</b> — scan the QR code or copy the UPI ID shown on the payment page and pay the exact amount.\n"
         "\n"
         "3️⃣ ✅ Tap <b>“I Have Paid”</b>.\n"
         "\n"
-        "4️⃣ 🔢 <b>Send your UTR / Transaction ID</b> — the 12-digit reference number from PhonePe, Google Pay or Paytm.\n"
+        "4️⃣ <b>🆔 Send your UTR / Transaction ID</b> — the 12-digit reference number from the Payment App.\n"
         "\n"
-        "5️⃣ 🤖 <b>Auto verification</b> — the bot checks your payment automatically. You get 2 attempts if the UTR is not found.\n"
+        "5️⃣ 🤖 <b>Auto verification</b> — the Bot checks your payment automatically.\n"
         "\n"
-        "6️⃣ 📸 <b>Send your payment screenshot</b> — image only.\n"
+        "6️⃣ 📸 <b>Send your payment Image/Screenshot Only one.</b> \n"
         "\n"
         "7️⃣ 🔔 <b>Bot response</b>\n"
         "   • <b>Auto Verify: Yes ✅</b> — order approved instantly and your reward is delivered here.\n"
@@ -492,8 +492,8 @@ def help_text() -> str:
         "\n"
         "8️⃣ 🎁 <b>Get your reward</b> — your order arrives in this chat. You can see it again anytime in <b>My Orders</b>.\n"
         "\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "🆔 Every order has a unique <b>Order ID</b> (7 characters). Keep it for support.\n"
+        "🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵\n"
+        "🆔 Every order has a unique <b>Order ID</b> Keep it for Support.\n"
         "🚫 Tap <b>“Cancel”</b> on the payment page to cancel before you pay.\n"
         "📦 /myorders — your order history\n"
         f"💬 Support: {esc(SUPPORT_USERNAME)}"
@@ -530,13 +530,13 @@ def admin_help_text() -> str:
     return (
         "🛠 <b>Owner commands</b>\n"
         "\n"
-        "<b>Users & broadcast</b>\n"
+        "<b>😂 Users & broadcast</b>\n"
         "• <code>/users</code> — how many users the bot has\n"
         "• <code>/broadcast text</code> — message ALL users. You can also <b>reply</b> to any message "
         "(photo, video, file, sticker…) with <code>/broadcast</code>, or send media with the caption "
         "<code>/broadcast your caption</code>. A preview + confirmation comes first.\n"
         "\n"
-        "<b>Orders</b>\n"
+        "<b>📦 Orders</b>\n"
         "• <code>/status ORDER_ID</code> — see if an order is pending / approved / rejected\n"
         "• <code>/approval ORDER_ID</code> — final decision on a PENDING or REJECTED order "
         "(asks confirmation, works only once)\n"
@@ -544,7 +544,7 @@ def admin_help_text() -> str:
         "• <code>/stats</code> — sales dashboard\n"
         "• <code>/sendkey ORDER_ID KEY</code> — send a key manually\n"
         "\n"
-        "<b>Products</b>\n"
+        "<b>🛍️ Products</b>\n"
         "• <code>/Addproduct Name | Price</code> — add a product (ID is auto-generated, it appears at the TOP of the list)\n"
         "   Example: <code>/Addproduct King Mod — 3 Day | 450</code>\n"
         "• <code>/addkeys PRODUCT_ID</code> — then send the key — text (long / blank lines OK), photo, video, file, audio… ONE message. The key is <b>unlimited</b>: any number of customers can buy it until you /RemoveProduct\n"
@@ -559,7 +559,7 @@ def admin_help_text() -> str:
         "• <code>/plans</code> — show the 5 plans and their prices\n"
         "• <code>/Setplanprice double 699</code> — keys: double, triple, five, all\n"
         "\n"
-        "<b>Coupons</b>\n"
+        "<b>🏷️ Coupons</b>\n"
         "• <code>/NCoupon 30% | 3day | 0</code> — new coupon: discount (<code>30%</code> or <code>₹30</code>) | validity (<code>30m</code>, <code>12h</code>, <code>3day</code>) | "
         "<code>0</code> = all products, or product IDs separated by commas. Optional 4th value = max users.\n"
         "   Example: <code>/NCoupon ₹30 | 1day | K7M2Q, P4X9B</code>\n"
@@ -567,7 +567,7 @@ def admin_help_text() -> str:
         "• <code>/remove COUPON_ID</code> — delete a coupon (asks confirmation)\n"
         "• <code>/coupons</code> — list coupons\n"
         "\n"
-        "<b>Payment settings (apply instantly everywhere)</b>\n"
+        "<b>💸 Payment settings (apply instantly everywhere)</b>\n"
         "• <code>/Nupi new@upi</code> — change UPI ID\n"
         "• <code>/Nqr https://…/qr.png</code> — change QR image (image link or web page; "
         "or reply to a photo with <code>/Nqr</code>)\n"
