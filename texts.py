@@ -93,9 +93,9 @@ def auto_verify_line(order: dict) -> str:
 
 def welcome_text() -> str:
     return (
-        "╭━🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵━╮\n"
+        "╭━🔵🔵🔵🔵🔵🔵🔵🔵━╮\n"
         "✨ " + mb("WELCOME TO OUR STORE") + " ✨\n"
-        "╰━🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵━╯\n\n"
+        "╰━🔵🔵🔵🔵🔵🔵🔵🔵━╯\n\n"
 
         + mb("Your trusted destination for a smooth and convenient shopping experience.") + "\n\n"
 
