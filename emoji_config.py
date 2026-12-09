@@ -33,7 +33,14 @@ PREMIUM_EMOJIS = {
 
     # ── welcome / help text ─────────────────────────────────────────────────
     "sparkles":        {"placeholder": "✨",  "emoji_id": "6068862112929683303"},
-    "shopping_bags":   {"placeholder": "🛍️", "emoji_id": "5864218290053714610"},
+    "hah":             {"placeholder": "🔵",  "emoji_id": ""},
+    "qjqio":           {"placeholder": "✨",  "emoji_id": "6068862112929683303"},
+    "awa":             {"placeholder": "🛍️", "emoji_id": "5864218290053714610"},
+    "ajajq":           {"placeholder": "💳",  "emoji_id": "6138682849345150936"},
+    "aiqia":           {"placeholder": "⚡",  "emoji_id": "6129805465476929485"},
+    "yeia":            {"placeholder": "🤖",  "emoji_id": "5372981976804366741"},
+    "jwiaia":          {"placeholder": "🤝",  "emoji_id": "6264720734820505831"},
+    "shopping_bags":   {"placeholder": "🛍️", "emoji_id": "5864218290053714610"}, #####
     "credit_card":     {"placeholder": "💳",  "emoji_id": "6138682849345150936"},
     "lightning":       {"placeholder": "⚡",  "emoji_id": "6129805465476929485"},
     "robot":           {"placeholder": "🤖",  "emoji_id": "5372981976804366741"},
