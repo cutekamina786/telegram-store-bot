@@ -99,20 +99,20 @@ PREMIUM_EMOJIS = {
 
     # ── navigation / buttons ────────────────────────────────────────────────
     "back":            {"placeholder": "🔙",  "emoji_id": "5352759161945867747"},
-    "next":            {"placeholder": "➡️", "emoji_id": ""},
-    "return":          {"placeholder": "↩️", "emoji_id": ""},
-    "plus":            {"placeholder": "➕",  "emoji_id": ""},
-    "point_down":      {"placeholder": "👇",  "emoji_id": ""},
-    "question":        {"placeholder": "❓",  "emoji_id": ""},
-    "broom":           {"placeholder": "🧹",  "emoji_id": ""},
-    "wastebasket":     {"placeholder": "🗑",  "emoji_id": ""},
+    "next":            {"placeholder": "➡️", "emoji_id": "6264699552041801361"},
+    "return":          {"placeholder": "↩️", "emoji_id": "5436118790624518351"},
+    "plus":            {"placeholder": "➕",  "emoji_id": "5393194986252542669"},
+    "point_down":      {"placeholder": "👇",  "emoji_id": "5231102735817918643"},
+    "question":        {"placeholder": "❓",  "emoji_id": "5206479194388713063"},
+    "broom":           {"placeholder": "🧹",  "emoji_id": "5472291748220771063"},
+    "wastebasket":     {"placeholder": "🗑",  "emoji_id": "5445267414562389170"},
 
     # ── owner / admin messages ──────────────────────────────────────────────
-    "tools":           {"placeholder": "🛠",  "emoji_id": ""},
-    "users":           {"placeholder": "👥",  "emoji_id": ""},
-    "user":            {"placeholder": "👤",  "emoji_id": ""},
-    "chart":           {"placeholder": "📊",  "emoji_id": ""},
-    "loudspeaker":     {"placeholder": "📢",  "emoji_id": ""},
+    "tools":           {"placeholder": "🛠",  "emoji_id": "6332490126135920267"},
+    "users":           {"placeholder": "👥",  "emoji_id": "5384356403118886801"},
+    "user":            {"placeholder": "👤",  "emoji_id": "5346136537123801643"},
+    "chart":           {"placeholder": "📊",  "emoji_id": "5364265190353286344"},
+    "loudspeaker":     {"placeholder": "📢",  "emoji_id": "5213391561999526028"},
     "outbox":          {"placeholder": "📤",  "emoji_id": ""},
     "inbox":           {"placeholder": "📩",  "emoji_id": ""},
     "crown":           {"placeholder": "👑",  "emoji_id": ""},   # also the Admin button
