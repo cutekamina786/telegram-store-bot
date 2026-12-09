@@ -113,23 +113,23 @@ PREMIUM_EMOJIS = {
     "user":            {"placeholder": "👤",  "emoji_id": "5346136537123801643"},
     "chart":           {"placeholder": "📊",  "emoji_id": "5364265190353286344"},
     "loudspeaker":     {"placeholder": "📢",  "emoji_id": "5213391561999526028"},
-    "outbox":          {"placeholder": "📤",  "emoji_id": ""},
-    "inbox":           {"placeholder": "📩",  "emoji_id": ""},
-    "crown":           {"placeholder": "👑",  "emoji_id": ""},   # also the Admin button
+    "outbox":          {"placeholder": "📤",  "emoji_id": "5433614747381538714"},
+    "inbox":           {"placeholder": "📩",  "emoji_id": "5388773789867718019"},
+    "crown":           {"placeholder": "👑",  "emoji_id": "5433758796289685818"},   # also the Admin button
 
     # ── PRODUCT BUTTON EMOJIS (a different one on every product, see pool below) ─
     "fire":            {"placeholder": "🔥",  "emoji_id": "6129932613688764241"},
     "diamond":         {"placeholder": "💎",  "emoji_id": "6129913342170506824"},
-    "rocket":          {"placeholder": "🚀",  "emoji_id": ""},
-    "target":          {"placeholder": "🎯",  "emoji_id": ""},
-    "star":            {"placeholder": "🌟",  "emoji_id": ""},
-    "gamepad":         {"placeholder": "🎮",  "emoji_id": ""},
-    "trophy":          {"placeholder": "🏆",  "emoji_id": ""},
-    "explosion":       {"placeholder": "💥",  "emoji_id": ""},
-    "unicorn":         {"placeholder": "🦄",  "emoji_id": ""},
-    "rainbow":         {"placeholder": "🌈",  "emoji_id": ""},
-    "dice":            {"placeholder": "🎲",  "emoji_id": ""},
-    "sunglasses":      {"placeholder": "😎",  "emoji_id": ""},
+    "rocket":          {"placeholder": "🚀",  "emoji_id": "5188481279963715781"},
+    "target":          {"placeholder": "🎯",  "emoji_id": "5310278924616356636"},
+    "star":            {"placeholder": "🌟",  "emoji_id": "5438496463044752972"},
+    "gamepad":         {"placeholder": "🎮",  "emoji_id": "5262932983261699334"},
+    "trophy":          {"placeholder": "🏆",  "emoji_id": "5316979941181496594"},
+    "explosion":       {"placeholder": "💥",  "emoji_id": "5276032951342088188"},
+    "unicorn":         {"placeholder": "🦄",  "emoji_id": "5413625003218313783"},
+    "rainbow":         {"placeholder": "🌈",  "emoji_id": "5258269142699489886"},
+    "dice":            {"placeholder": "🎲",  "emoji_id": "5972061723400605896"},
+    "sunglasses":      {"placeholder": "😎",  "emoji_id": "5325559344513691205"},
 }
 
 # Product buttons take these emojis one after another (product id decides which one),
